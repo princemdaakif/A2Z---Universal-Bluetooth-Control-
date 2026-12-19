@@ -1,12 +1,8 @@
 name: Android APK Release
 
+# Tag pushes and published releases are handled automatically by .github/workflows/auto-release.yml.
+# This workflow remains available strictly for manual release repairs on an existing tag.
 on:
-  release:
-    types:
-      - published
-  push:
-    tags:
-      - "v*.*.*"
   workflow_dispatch:
     inputs:
       tag:
@@ -44,17 +40,17 @@ jobs:
 
       - name: Check release signing secrets (required for official releases)
         env:
-          HAS_KS: ${{ secrets.ANDROID_KEYSTORE_BASE64 != '' }}
-          HAS_KS_PW: ${{ secrets.ANDROID_KEYSTORE_PASSWORD != '' }}
-          HAS_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS != '' }}
-          HAS_KEY_PW: ${{ secrets.ANDROID_KEY_PASSWORD != '' }}
+          KS_B64: ${{ secrets.KEYSTORE_BASE64 || secrets.ANDROID_KEYSTORE_BASE64 }}
+          KS_PW: ${{ secrets.KEYSTORE_PASSWORD || secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KS_ALIAS: ${{ secrets.KEY_ALIAS || secrets.ANDROID_KEY_ALIAS }}
+          KEY_PW: ${{ secrets.KEY_PASSWORD || secrets.ANDROID_KEY_PASSWORD }}
         run: |
           set -euo pipefail
           MISSING=()
-          [ "$HAS_KS" = "true" ] || MISSING+=("ANDROID_KEYSTORE_BASE64")
-          [ "$HAS_KS_PW" = "true" ] || MISSING+=("ANDROID_KEYSTORE_PASSWORD")
-          [ "$HAS_ALIAS" = "true" ] || MISSING+=("ANDROID_KEY_ALIAS")
-          [ "$HAS_KEY_PW" = "true" ] || MISSING+=("ANDROID_KEY_PASSWORD")
+          [ -n "$KS_B64" ]   || MISSING+=("KEYSTORE_BASE64")
+          [ -n "$KS_PW" ]    || MISSING+=("KEYSTORE_PASSWORD")
+          [ -n "$KS_ALIAS" ] || MISSING+=("KEY_ALIAS")
+          [ -n "$KEY_PW" ]   || MISSING+=("KEY_PASSWORD")
           if [ ${#MISSING[@]} -ne 0 ]; then
             MISSING_CSV="${MISSING[*]}"
             MISSING_CSV="${MISSING_CSV// /, }"
@@ -141,15 +137,15 @@ jobs:
 
       - name: Decode and validate permanent release keystore
         env:
-          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
-          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
-          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 || secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD || secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.KEY_ALIAS || secrets.ANDROID_KEY_ALIAS }}
         run: |
           set -euo pipefail
           KS_FILE="${RUNNER_TEMP}/erd-release.jks"
           printf '%s' "$ANDROID_KEYSTORE_BASE64" | tr -d '[:space:]' | base64 --decode > "$KS_FILE"
           if [ ! -s "$KS_FILE" ]; then
-            echo "::error::Decoded release keystore is empty. Verify ANDROID_KEYSTORE_BASE64 secret."
+            echo "::error::Decoded release keystore is empty. Verify KEYSTORE_BASE64 secret."
             exit 1
           fi
           chmod 600 "$KS_FILE"
@@ -157,7 +153,7 @@ jobs:
             -keystore "$KS_FILE" \
             -storepass "$ANDROID_KEYSTORE_PASSWORD" \
             -alias "$ANDROID_KEY_ALIAS" >/dev/null; then
-            echo "::error::Failed to open keystore with ANDROID_KEYSTORE_PASSWORD and alias '${ANDROID_KEY_ALIAS}'."
+            echo "::error::Failed to open keystore with KEYSTORE_PASSWORD and alias '${ANDROID_KEY_ALIAS}'."
             exit 1
           fi
           echo "Permanent release keystore verified (alias: ${ANDROID_KEY_ALIAS})."
@@ -219,9 +215,9 @@ jobs:
       - name: Build signed release APK
         id: build_apk
         env:
-          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
-          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
-          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD || secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.KEY_ALIAS || secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.KEY_PASSWORD || secrets.ANDROID_KEY_PASSWORD }}
           TAG: ${{ steps.version.outputs.tag }}
           VER_NAME: ${{ steps.version.outputs.name }}
           VER_CODE: ${{ steps.version.outputs.code }}
@@ -257,7 +253,7 @@ jobs:
             exit 1
           fi
 
-          APK_NAME="ERD-CONTROL-${TAG}.apk"
+          APK_NAME="ERD-CONTROL-${TAG}-signed.apk"
           OUT_APK="release-dist/${APK_NAME}"
           cp "$SRC_APK" "$OUT_APK"
 

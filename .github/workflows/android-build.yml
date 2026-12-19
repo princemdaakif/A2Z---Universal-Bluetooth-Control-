@@ -157,17 +157,17 @@ jobs:
       - name: Check release signing secrets
         id: signing_check
         env:
-          HAS_KS: ${{ secrets.ANDROID_KEYSTORE_BASE64 != '' }}
-          HAS_KS_PW: ${{ secrets.ANDROID_KEYSTORE_PASSWORD != '' }}
-          HAS_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS != '' }}
-          HAS_KEY_PW: ${{ secrets.ANDROID_KEY_PASSWORD != '' }}
+          KS_B64: ${{ secrets.KEYSTORE_BASE64 || secrets.ANDROID_KEYSTORE_BASE64 }}
+          KS_PW: ${{ secrets.KEYSTORE_PASSWORD || secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KS_ALIAS: ${{ secrets.KEY_ALIAS || secrets.ANDROID_KEY_ALIAS }}
+          KEY_PW: ${{ secrets.KEY_PASSWORD || secrets.ANDROID_KEY_PASSWORD }}
         run: |
           set -euo pipefail
           MISSING=()
-          [ "$HAS_KS" = "true" ] || MISSING+=("ANDROID_KEYSTORE_BASE64")
-          [ "$HAS_KS_PW" = "true" ] || MISSING+=("ANDROID_KEYSTORE_PASSWORD")
-          [ "$HAS_ALIAS" = "true" ] || MISSING+=("ANDROID_KEY_ALIAS")
-          [ "$HAS_KEY_PW" = "true" ] || MISSING+=("ANDROID_KEY_PASSWORD")
+          [ -n "$KS_B64" ]   || MISSING+=("KEYSTORE_BASE64")
+          [ -n "$KS_PW" ]    || MISSING+=("KEYSTORE_PASSWORD")
+          [ -n "$KS_ALIAS" ] || MISSING+=("KEY_ALIAS")
+          [ -n "$KEY_PW" ]   || MISSING+=("KEY_PASSWORD")
           if [ ${#MISSING[@]} -eq 0 ]; then
             echo "signed=true" >> "$GITHUB_OUTPUT"
             echo "missing=" >> "$GITHUB_OUTPUT"
@@ -177,24 +177,24 @@ jobs:
             MISSING_CSV="${MISSING_CSV// /, }"
             echo "signed=false" >> "$GITHUB_OUTPUT"
             echo "missing=${MISSING_CSV}" >> "$GITHUB_OUTPUT"
-            echo "::warning::Release signing secrets missing (${MISSING_CSV}). Skipping signed release APK artifact so an uninstallable unsigned APK is not published."
+            echo "::warning::Release signing secrets missing (${MISSING_CSV}). Using signed debug APK for CI testing (never publishing -unsigned.apk)."
           fi
 
       - name: Build and verify signed Release APK (when secrets configured)
         id: release_apk
         if: steps.signing_check.outputs.signed == 'true'
         env:
-          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
-          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
-          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
-          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 || secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD || secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.KEY_ALIAS || secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.KEY_PASSWORD || secrets.ANDROID_KEY_PASSWORD }}
         run: |
           set -euo pipefail
           mkdir -p dist
           KS_FILE="${RUNNER_TEMP}/erd-release.jks"
           printf '%s' "$ANDROID_KEYSTORE_BASE64" | tr -d '[:space:]' | base64 --decode > "$KS_FILE"
           if [ ! -s "$KS_FILE" ]; then
-            echo "::error::Decoded release keystore is empty. Verify ANDROID_KEYSTORE_BASE64 secret."
+            echo "::error::Decoded release keystore is empty. Verify KEYSTORE_BASE64 secret."
             exit 1
           fi
           chmod 600 "$KS_FILE"
