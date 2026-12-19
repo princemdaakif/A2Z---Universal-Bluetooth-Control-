@@ -25,7 +25,7 @@ env:
   JAVA_VERSION: "21"
   COMPILE_SDK: "37.0"
   BUILD_TOOLS: "37.0.0"
-  EXPECTED_PACKAGE_ID: "com.aistudio.erdcontrol.kxmpvq"
+  EXPECTED_PACKAGE_ID: "com.erdcontrol.bluetooth"
 
 jobs:
   release:

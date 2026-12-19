@@ -16,7 +16,7 @@ android {
     val resolvedVersionCode = (project.findProperty("appVersionCode") as? String)?.toIntOrNull() ?: 1
     val resolvedVersionName = (project.findProperty("appVersionName") as? String)?.takeIf { it.isNotBlank() } ?: "1.0.0"
 
-    applicationId = "com.aistudio.erdcontrol.kxmpvq"
+    applicationId = "com.erdcontrol.bluetooth"
     minSdk = 24
     targetSdk = 37
     versionCode = resolvedVersionCode

@@ -150,7 +150,7 @@ jobs:
           chmod +x .github/scripts/verify_apk.sh
           bash .github/scripts/verify_apk.sh \
             "${{ steps.debug_apk.outputs.path }}" \
-            "com.aistudio.erdcontrol.kxmpvq" \
+            "com.erdcontrol.bluetooth" \
             "${{ steps.version.outputs.code }}" \
             "${{ steps.version.outputs.name }}"
 
@@ -219,7 +219,7 @@ jobs:
           chmod +x .github/scripts/verify_apk.sh
           bash .github/scripts/verify_apk.sh \
             "$OUT_APK" \
-            "com.aistudio.erdcontrol.kxmpvq" \
+            "com.erdcontrol.bluetooth" \
             "${{ steps.version.outputs.code }}" \
             "${{ steps.version.outputs.name }}"
 

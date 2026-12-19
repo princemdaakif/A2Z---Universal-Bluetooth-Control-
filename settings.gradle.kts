@@ -22,6 +22,6 @@ dependencyResolutionManagement {
   }
 }
 
-rootProject.name = "ERD Control"
+rootProject.name = "ERD CONTROL"
 
 include(":app")

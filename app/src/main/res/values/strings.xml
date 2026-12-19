@@ -1,5 +1,5 @@
 <resources>
-    <string name="app_name">ERD Control</string>
+    <string name="app_name">ERD CONTROL</string>
     <string name="app_tagline">Universal Bluetooth Audio Control Center</string>
     <string name="notification_channel_battery_name">Low Battery Alerts</string>
     <string name="notification_channel_battery_desc">Alerts when a connected Bluetooth audio device reports low battery</string>

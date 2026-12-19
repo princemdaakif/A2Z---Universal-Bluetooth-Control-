@@ -11,7 +11,7 @@ if [ "$#" -lt 1 ]; then
 fi
 
 APK_PATH="$1"
-EXPECTED_PACKAGE="${2:-com.aistudio.erdcontrol.kxmpvq}"
+EXPECTED_PACKAGE="${2:-com.erdcontrol.bluetooth}"
 EXPECTED_VERSION_CODE="${3:-}"
 EXPECTED_VERSION_NAME="${4:-}"
 
@@ -138,6 +138,20 @@ if [ -n "$EXPECTED_VERSION_NAME" ] && [ "$PKG_VER" != "$EXPECTED_VERSION_NAME" ]
   echo "::error::versionName mismatch: expected '${EXPECTED_VERSION_NAME}', got '${PKG_VER}'."
   exit 1
 fi
+if printf '%s\n' "$PKG_LINE" | grep -q "split="; then
+  echo "::error::APK appears to be a split APK, not a standalone installable APK: ${PKG_LINE}"
+  exit 1
+fi
+if [ -z "$APP_LABEL" ]; then
+  echo "::error::Application label is missing in APK manifest."
+  exit 1
+fi
+if ! printf '%s\n' "$BADGING" | grep -q '^application-icon-'; then
+  echo "::error::No application launcher icon entries found in APK badging output."
+  exit 1
+fi
+echo "Standalone APK    : YES (non-split)"
+echo "Launcher Icon     : VERIFIED"
 if [ -z "$MIN_SDK" ]; then
   echo "::error::minSdkVersion is missing in APK manifest."
   exit 1

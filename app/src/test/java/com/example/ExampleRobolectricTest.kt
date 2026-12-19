@@ -22,10 +22,10 @@ import org.robolectric.annotation.Config
 class ExampleRobolectricTest {
 
     @Test
-    fun `app_name matches ERD Control`() {
+    fun `app_name matches ERD CONTROL`() {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val appName = context.getString(R.string.app_name)
-        assertEquals("ERD Control", appName)
+        assertEquals("ERD CONTROL", appName)
     }
 
     @Test
