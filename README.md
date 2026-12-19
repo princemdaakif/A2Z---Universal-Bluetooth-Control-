@@ -207,7 +207,7 @@ No broad storage permissions (`READ_MEDIA_IMAGES`, `WRITE_EXTERNAL_STORAGE`) are
 | `ANDROID_KEY_ALIAS` | Alias name of your signing key inside the keystore. |
 | `ANDROID_KEY_PASSWORD` | Password for the signing key alias. |
 
-> Never commit `.jks` or `.keystore` files or passwords into the repository. Generate your permanent keystore once with `bash .github/scripts/generate_release_keystore.sh` and back it up securely. Release workflows refuse to publish unsigned APKs because Android rejects them with *"App not installed as package appears to be invalid."*
+> Never commit `.jks` or `.keystore` files or passwords into the repository. Run `setup_signing.ps1` (Windows) or `setup_signing.sh` (Linux/macOS) **once** locally to create/back up your permanent keystore and upload secrets via `gh` CLI — see [`.github/SIGNING.md`](.github/SIGNING.md). Release workflows refuse to publish unsigned APKs because Android rejects them with *"App not installed as package appears to be invalid."*
 
 ---
 

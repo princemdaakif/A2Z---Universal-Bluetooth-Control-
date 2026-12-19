@@ -21,10 +21,18 @@ local.properties
 debug.keystore
 *.keystore
 *.jks
+*.jks.bak
 *.p12
 *.pfx
+*.b64
 keystore.properties
 signing.properties
+signing-metadata.env
+signing-metadata.json
+SIGNING_SETUP_PACKAGE.txt
+RECOVERY.txt
+signing-backup/
+backups/
 
 # Local build & release artifacts
 *.apk

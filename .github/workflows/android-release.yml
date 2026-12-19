@@ -60,7 +60,7 @@ jobs:
             MISSING_CSV="${MISSING_CSV// /, }"
             echo "::error::Official release upload stopped — missing required signing secrets: ${MISSING_CSV}"
             echo "::error::Android rejects unsigned APKs with 'App not installed as package appears to be invalid.'"
-            echo "::error::Run 'bash .github/scripts/generate_release_keystore.sh' ONCE locally and add all 4 secrets under Settings -> Secrets and variables -> Actions."
+            echo "::error::Run 'powershell -ExecutionPolicy Bypass -File .github\\scripts\\setup_signing.ps1' (Windows) or 'bash .github/scripts/setup_signing.sh' (Linux/macOS) ONCE locally."
             {
               echo "## Release Upload Blocked — Signing Secrets Missing"
               echo ""
@@ -71,7 +71,7 @@ jobs:
                 echo "- \`${s}\`"
               done
               echo ""
-              echo "Run \`bash .github/scripts/generate_release_keystore.sh\` once locally and configure all 4 secrets."
+              echo "Run \`setup_signing.ps1\` (Windows) or \`setup_signing.sh\` (Linux/macOS) once locally. See [\`.github/SIGNING.md\`](.github/SIGNING.md)."
             } >> "$GITHUB_STEP_SUMMARY"
             exit 1
           fi

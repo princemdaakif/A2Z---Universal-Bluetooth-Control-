@@ -275,7 +275,7 @@ jobs:
             if [ -n "${{ steps.signing_check.outputs.missing }}" ]; then
               echo ""
               echo "> **Missing Signing Secrets:** \`${{ steps.signing_check.outputs.missing }}\`"
-              echo "> Run \`bash .github/scripts/generate_release_keystore.sh\` once locally and configure these secrets in **Settings -> Secrets and variables -> Actions** to build signed release APKs."
+              echo "> Run \`setup_signing.ps1\` (Windows) or \`setup_signing.sh\` (Linux/macOS) once locally — see \`.github/SIGNING.md\`."
             fi
           } >> "$GITHUB_STEP_SUMMARY"
 # README metadata updates on push to main are handled solely by .github/workflows/auto-release.yml

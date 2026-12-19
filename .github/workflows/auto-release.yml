@@ -57,7 +57,7 @@ jobs:
             MISSING_CSV="${MISSING_CSV// /, }"
             echo "::error::Official release blocked — missing required signing secrets: ${MISSING_CSV}"
             echo "::error::Android rejects unsigned APKs with 'App not installed as package appears to be invalid.'"
-            echo "::error::Run 'bash .github/scripts/generate_release_keystore.sh' ONCE locally and add all 4 secrets in Settings -> Secrets and variables -> Actions."
+            echo "::error::Run 'powershell -ExecutionPolicy Bypass -File .github\\scripts\\setup_signing.ps1' (Windows) or 'bash .github/scripts/setup_signing.sh' (Linux/macOS) ONCE locally."
             {
               echo "## Release Blocked — Signing Secrets Missing"
               echo ""
@@ -69,11 +69,10 @@ jobs:
                 echo "- \`${s}\`"
               done
               echo ""
-              echo "### One-Time Setup"
-              echo "1. Run \`bash .github/scripts/generate_release_keystore.sh\` locally **once** to create your permanent release keystore."
-              echo "2. Back up the \`.jks\` file and passwords securely (never commit them to Git)."
-              echo "3. Add all 4 secrets under **Settings -> Secrets and variables -> Actions**."
-              echo "4. Re-run this workflow or push to \`main\`."
+              echo "### One-Time Automated Setup"
+              echo "- **Windows 10/11:** \`gh auth login && powershell -ExecutionPolicy Bypass -File .github\\scripts\\setup_signing.ps1\`"
+              echo "- **Linux/macOS/WSL:** \`gh auth login && bash .github/scripts/setup_signing.sh\`"
+              echo "- See [\`.github/SIGNING.md\`](.github/SIGNING.md) for backup and recovery details."
             } >> "$GITHUB_STEP_SUMMARY"
             exit 1
           fi
