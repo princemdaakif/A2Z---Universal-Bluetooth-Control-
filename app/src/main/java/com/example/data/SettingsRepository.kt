@@ -1,0 +1,90 @@
+package com.example.data
+
+import android.content.Context
+import androidx.datastore.core.DataStore
+import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.booleanPreferencesKey
+import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.intPreferencesKey
+import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.datastore.preferences.preferencesDataStore
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.map
+
+private val Context.erdSettingsDataStore: DataStore<Preferences> by preferencesDataStore(name = "erd_settings")
+
+data class AppSettings(
+    val lowBatteryThresholdPct: Int = 20,
+    val lowBatteryNotificationsEnabled: Boolean = true,
+    val autoGattInspectOnConnect: Boolean = true,
+    val classicScanDurationSec: Int = 12,
+    val showUnsupportedFeatures: Boolean = true,
+    val compactHudMode: Boolean = false,
+    val hapticFeedbackEnabled: Boolean = true,
+    val eqEnabled: Boolean = false,
+    val selectedEqPreset: String = "Balanced"
+)
+
+class SettingsRepository(private val context: Context) {
+    private object Keys {
+        val LOW_BATTERY_THRESHOLD = intPreferencesKey("low_battery_threshold")
+        val LOW_BATTERY_NOTIFS = booleanPreferencesKey("low_battery_notifs")
+        val AUTO_GATT_INSPECT = booleanPreferencesKey("auto_gatt_inspect")
+        val CLASSIC_SCAN_DURATION = intPreferencesKey("classic_scan_duration")
+        val SHOW_UNSUPPORTED = booleanPreferencesKey("show_unsupported")
+        val COMPACT_HUD = booleanPreferencesKey("compact_hud")
+        val HAPTIC_FEEDBACK = booleanPreferencesKey("haptic_feedback")
+        val EQ_ENABLED = booleanPreferencesKey("eq_enabled")
+        val EQ_PRESET = stringPreferencesKey("eq_preset")
+    }
+
+    val settings: Flow<AppSettings> = context.erdSettingsDataStore.data.map { prefs ->
+        AppSettings(
+            lowBatteryThresholdPct = prefs[Keys.LOW_BATTERY_THRESHOLD] ?: 20,
+            lowBatteryNotificationsEnabled = prefs[Keys.LOW_BATTERY_NOTIFS] ?: true,
+            autoGattInspectOnConnect = prefs[Keys.AUTO_GATT_INSPECT] ?: true,
+            classicScanDurationSec = prefs[Keys.CLASSIC_SCAN_DURATION] ?: 12,
+            showUnsupportedFeatures = prefs[Keys.SHOW_UNSUPPORTED] ?: true,
+            compactHudMode = prefs[Keys.COMPACT_HUD] ?: false,
+            hapticFeedbackEnabled = prefs[Keys.HAPTIC_FEEDBACK] ?: true,
+            eqEnabled = prefs[Keys.EQ_ENABLED] ?: false,
+            selectedEqPreset = prefs[Keys.EQ_PRESET] ?: "Balanced"
+        )
+    }
+
+    suspend fun setLowBatteryThreshold(value: Int) {
+        context.erdSettingsDataStore.edit { it[Keys.LOW_BATTERY_THRESHOLD] = value.coerceIn(5, 50) }
+    }
+
+    suspend fun setLowBatteryNotifications(enabled: Boolean) {
+        context.erdSettingsDataStore.edit { it[Keys.LOW_BATTERY_NOTIFS] = enabled }
+    }
+
+    suspend fun setAutoGattInspect(enabled: Boolean) {
+        context.erdSettingsDataStore.edit { it[Keys.AUTO_GATT_INSPECT] = enabled }
+    }
+
+    suspend fun setClassicScanDuration(seconds: Int) {
+        context.erdSettingsDataStore.edit { it[Keys.CLASSIC_SCAN_DURATION] = seconds.coerceIn(6, 30) }
+    }
+
+    suspend fun setShowUnsupported(show: Boolean) {
+        context.erdSettingsDataStore.edit { it[Keys.SHOW_UNSUPPORTED] = show }
+    }
+
+    suspend fun setCompactHud(compact: Boolean) {
+        context.erdSettingsDataStore.edit { it[Keys.COMPACT_HUD] = compact }
+    }
+
+    suspend fun setHapticFeedback(enabled: Boolean) {
+        context.erdSettingsDataStore.edit { it[Keys.HAPTIC_FEEDBACK] = enabled }
+    }
+
+    suspend fun setEqEnabled(enabled: Boolean) {
+        context.erdSettingsDataStore.edit { it[Keys.EQ_ENABLED] = enabled }
+    }
+
+    suspend fun setSelectedEqPreset(presetName: String) {
+        context.erdSettingsDataStore.edit { it[Keys.EQ_PRESET] = presetName }
+    }
+}

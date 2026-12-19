@@ -1,0 +1,6 @@
+{
+  "name": "ERD Control",
+  "description": "Universal Bluetooth audio control center with cyberpunk HUD, device scanner, battery monitor, phone-side equalizer, and GATT diagnostics.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
