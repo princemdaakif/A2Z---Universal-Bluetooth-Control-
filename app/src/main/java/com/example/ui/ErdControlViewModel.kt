@@ -15,6 +15,7 @@ import com.example.bluetooth.DiagnosticReport
 import com.example.bluetooth.DiagnosticReportExporter
 import com.example.bluetooth.EqState
 import com.example.bluetooth.MediaControlState
+import com.example.bluetooth.NoiseControlMode
 import com.example.bluetooth.ScanMode
 import com.example.bluetooth.UniversalBluetoothManager
 import com.example.data.AppSettings
@@ -40,7 +41,7 @@ class ErdControlViewModel(application: Application) : AndroidViewModel(applicati
 
     val bluetoothManager = UniversalBluetoothManager(application, repository, viewModelScope)
     val mediaControlManager = MediaControlManager(application)
-    val audioEffectManager = AudioEffectManager()
+    val audioEffectManager = AudioEffectManager(application)
 
     val settings: StateFlow<AppSettings> = settingsRepository.settings
         .stateIn(viewModelScope, SharingStarted.Eagerly, AppSettings())
@@ -106,11 +107,24 @@ class ErdControlViewModel(application: Application) : AndroidViewModel(applicati
                 bluetoothManager.mergeSavedEntities(saved)
             }
         }
+        viewModelScope.launch {
+            selectedDevice.collect { dev ->
+                audioEffectManager.updateActiveDeviceCapability(dev)
+            }
+        }
         bluetoothManager.initialize()
         mediaControlManager.initialize()
+        val s = settings.value
         audioEffectManager.initialize(
-            initialEnabled = settings.value.eqEnabled,
-            initialPreset = settings.value.selectedEqPreset
+            initialEnabled = s.eqEnabled,
+            initialPreset = s.selectedEqPreset,
+            initialNoiseMode = runCatching { NoiseControlMode.valueOf(s.noiseControlMode) }
+                .getOrDefault(NoiseControlMode.OFF),
+            initialBoostEnabled = s.volumeBoostEnabled,
+            initialBoostGainMb = s.volumeBoostGainMb,
+            initialLowLatency = s.lowLatencyEnabled,
+            initialMicNs = s.micNoiseSuppressionEnabled,
+            initialLrBalance = (s.lrBalancePercent / 100f).coerceIn(-1f, 1f)
         )
     }
 
@@ -201,7 +215,12 @@ class ErdControlViewModel(application: Application) : AndroidViewModel(applicati
     fun toggleMute() = mediaControlManager.toggleMute()
     fun openAudioOutputSwitcher() = mediaControlManager.openAudioOutputSwitcher()
 
-    // Equalizer controls
+    // Universal Noise Control & Audio DSP controls
+    fun setNoiseControlMode(mode: NoiseControlMode) {
+        audioEffectManager.setNoiseControlMode(mode)
+        viewModelScope.launch { settingsRepository.setNoiseControlMode(mode.name) }
+    }
+
     fun toggleEq(enabled: Boolean) {
         audioEffectManager.setEnabled(enabled)
         viewModelScope.launch { settingsRepository.setEqEnabled(enabled) }
@@ -219,6 +238,33 @@ class ErdControlViewModel(application: Application) : AndroidViewModel(applicati
         audioEffectManager.setVirtualizer(strength)
     }
 
+    fun setVolumeBoostEnabled(enabled: Boolean) {
+        audioEffectManager.setVolumeBoostEnabled(enabled)
+        viewModelScope.launch { settingsRepository.setVolumeBoostEnabled(enabled) }
+    }
+
+    fun setVolumeBoostGain(gainMb: Int) {
+        audioEffectManager.setVolumeBoostGain(gainMb)
+        viewModelScope.launch { settingsRepository.setVolumeBoostGainMb(gainMb) }
+    }
+
+    fun setLowLatencyEnabled(enabled: Boolean) {
+        audioEffectManager.setLowLatencyEnabled(enabled)
+        viewModelScope.launch { settingsRepository.setLowLatencyEnabled(enabled) }
+    }
+
+    fun setMicNoiseSuppressionEnabled(enabled: Boolean) {
+        audioEffectManager.setMicNoiseSuppressionEnabled(enabled)
+        viewModelScope.launch { settingsRepository.setMicNoiseSuppressionEnabled(enabled) }
+    }
+
+    fun setLrBalance(balance: Float) {
+        audioEffectManager.setLrBalance(balance)
+        viewModelScope.launch {
+            settingsRepository.setLrBalancePercent((balance * 100f).toInt().coerceIn(-100, 100))
+        }
+    }
+
     fun applyEqPreset(preset: EqPresetEntity) {
         audioEffectManager.applyPreset(preset)
         viewModelScope.launch { settingsRepository.setSelectedEqPreset(preset.name) }
@@ -232,7 +278,7 @@ class ErdControlViewModel(application: Application) : AndroidViewModel(applicati
         viewModelScope.launch {
             repository.saveCustomEqPreset(name, levels, bb, vz)
             settingsRepository.setSelectedEqPreset(name.trim())
-            showToast("Saved custom EQ preset: ${name.trim()}")
+            showToast("Saved custom preset: ${name.trim()}")
         }
     }
 

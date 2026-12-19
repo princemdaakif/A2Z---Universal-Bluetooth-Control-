@@ -1,9 +1,6 @@
 package com.example.ui.screens
 
-import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -17,217 +14,146 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.BatteryStd
-import androidx.compose.material.icons.rounded.BluetoothSearching
+import androidx.compose.material.icons.rounded.Bluetooth
+import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.GraphicEq
-import androidx.compose.material.icons.rounded.Info
-import androidx.compose.material.icons.rounded.LibraryBooks
-import androidx.compose.material.icons.rounded.Radar
+import androidx.compose.material.icons.rounded.Hearing
+import androidx.compose.material.icons.rounded.Link
+import androidx.compose.material.icons.rounded.LinkOff
+import androidx.compose.material.icons.rounded.Memory
 import androidx.compose.material.icons.rounded.Refresh
-import androidx.compose.material.icons.rounded.Settings
-import androidx.compose.material.icons.rounded.Tune
+import androidx.compose.material.icons.rounded.Speed
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import com.example.R
 import com.example.bluetooth.BluetoothDeviceUiModel
+import com.example.bluetooth.EqState
 import com.example.bluetooth.MediaControlState
-import com.example.ui.components.CyberHudCard
-import com.example.ui.components.CyberSectionHeader
-import com.example.ui.components.CyberSoundWaveCanvas
-import com.example.ui.components.CyberStatusChip
-import com.example.ui.components.EmptyCyberState
+import com.example.bluetooth.NoiseControlMode
+import com.example.ui.components.CleanSectionHeader
+import com.example.ui.components.CleanStatusChip
+import com.example.ui.components.CleanSurfaceCard
 import com.example.ui.components.PermissionAndBluetoothBanners
-import com.example.ui.components.UniversalDeviceCard
 import com.example.ui.components.categoryIcon
-import com.example.ui.theme.CyberCardSurface
-import com.example.ui.theme.CyberEmerald
-import com.example.ui.theme.CyberMagenta
-import com.example.ui.theme.CyberOutline
-import com.example.ui.theme.CyberVoidBlack
-import com.example.ui.theme.ElectricPurple
-import com.example.ui.theme.NeonCyan
-
-private data class QuickAction(
-    val title: String,
-    val icon: ImageVector,
-    val accent: Color,
-    val tag: String,
-    val onClick: () -> Unit
-)
+import com.example.ui.theme.AccentTeal
+import com.example.ui.theme.AccentTealDim
+import com.example.ui.theme.AccentTealText
+import com.example.ui.theme.MatteDivider
+import com.example.ui.theme.MatteSurfaceElevated
+import com.example.ui.theme.StatusConnected
+import com.example.ui.theme.StatusError
+import com.example.ui.theme.StatusErrorContainer
+import com.example.ui.theme.TextMuted
+import com.example.ui.theme.TextSecondary
 
 @Composable
 fun HomeDashboardScreen(
     devices: List<BluetoothDeviceUiModel>,
-    connectedDevice: BluetoothDeviceUiModel?,
+    activeDevice: BluetoothDeviceUiModel?,
     mediaState: MediaControlState,
+    eqState: EqState,
     hasPermissions: Boolean,
     isBluetoothAvailable: Boolean,
     isBluetoothEnabled: Boolean,
-    isScanning: Boolean,
-    compactHud: Boolean,
-    statusMessage: String?,
     onRequestPermissions: () -> Unit,
     onEnableBluetooth: () -> Unit,
     onRefresh: () -> Unit,
-    onOpenScanner: () -> Unit,
-    onOpenConnected: (String) -> Unit,
+    onOpenDevices: () -> Unit,
+    onOpenAudio: () -> Unit,
     onOpenDiagnostics: (String) -> Unit,
-    onOpenEqualizer: () -> Unit,
-    onOpenLibrary: () -> Unit,
-    onOpenSettings: () -> Unit,
-    onOpenAbout: () -> Unit,
     onOpenBattery: () -> Unit,
-    onConnectToggle: (BluetoothDeviceUiModel) -> Unit,
-    onToggleFavorite: (BluetoothDeviceUiModel) -> Unit
+    onConnectToggle: (BluetoothDeviceUiModel) -> Unit
 ) {
-    val quickActions = listOf(
-        QuickAction("Scanner", Icons.Rounded.BluetoothSearching, NeonCyan, "qa_scanner", onOpenScanner),
-        QuickAction("Equalizer", Icons.Rounded.GraphicEq, ElectricPurple, "qa_eq", onOpenEqualizer),
-        QuickAction("Inspect", Icons.Rounded.Radar, CyberMagenta, "qa_diag") {
-            onOpenDiagnostics(connectedDevice?.address ?: devices.firstOrNull()?.address.orEmpty())
-        },
-        QuickAction("Battery", Icons.Rounded.BatteryStd, CyberEmerald, "qa_battery", onOpenBattery),
-        QuickAction("Library", Icons.Rounded.LibraryBooks, NeonCyan, "qa_library", onOpenLibrary),
-        QuickAction("Settings", Icons.Rounded.Settings, ElectricPurple, "qa_settings", onOpenSettings),
-        QuickAction("About", Icons.Rounded.Info, CyberMagenta, "qa_about", onOpenAbout)
-    )
+    val dotColor = when {
+        activeDevice?.isConnected == true -> StatusConnected
+        isBluetoothEnabled -> AccentTeal
+        else -> TextMuted
+    }
 
     LazyColumn(
         modifier = Modifier
             .fillMaxSize()
             .testTag("home_dashboard_list"),
-        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp)
+        contentPadding = PaddingValues(horizontal = 20.dp, vertical = 16.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
-        // Cyberpunk Hero Banner
+        // Clean minimal top bar
         item {
-            Surface(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(174.dp)
-                    .clip(RoundedCornerShape(22.dp)),
-                shape = RoundedCornerShape(22.dp),
-                border = BorderStroke(
-                    1.dp,
-                    Brush.linearGradient(listOf(NeonCyan.copy(alpha = 0.7f), ElectricPurple.copy(alpha = 0.7f)))
-                ),
-                color = CyberCardSurface
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Box(modifier = Modifier.fillMaxSize()) {
-                    Image(
-                        painter = painterResource(id = R.drawable.img_cyber_hero_banner),
-                        contentDescription = "ERD Control cyberpunk audio waveform",
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier.fillMaxSize()
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        text = "ERD Control",
+                        style = MaterialTheme.typography.headlineLarge,
+                        color = MaterialTheme.colorScheme.onBackground
                     )
+                    Spacer(modifier = Modifier.width(10.dp))
                     Box(
                         modifier = Modifier
-                            .fillMaxSize()
-                            .background(
-                                Brush.horizontalGradient(
-                                    listOf(
-                                        CyberVoidBlack.copy(alpha = 0.92f),
-                                        CyberVoidBlack.copy(alpha = 0.52f),
-                                        Color.Transparent
-                                    )
-                                )
-                            )
+                            .size(9.dp)
+                            .clip(CircleShape)
+                            .background(dotColor)
                     )
-                    Column(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .padding(18.dp),
-                        verticalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            CyberStatusChip(
-                                label = when {
-                                    isScanning -> "SCANNING"
-                                    connectedDevice != null -> "LINK ACTIVE"
-                                    isBluetoothEnabled -> "BT ONLINE"
-                                    else -> "BT OFFLINE"
-                                },
-                                accent = when {
-                                    isScanning -> CyberMagenta
-                                    connectedDevice != null -> CyberEmerald
-                                    isBluetoothEnabled -> NeonCyan
-                                    else -> Color(0xFFFF3366)
-                                },
-                                showPulseDot = true
-                            )
-                            IconButton(
-                                onClick = onRefresh,
-                                modifier = Modifier.testTag("home_refresh_button")
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Rounded.Refresh,
-                                    contentDescription = "Refresh Bluetooth state",
-                                    tint = NeonCyan
-                                )
-                            }
-                        }
-                        Column {
-                            Text(
-                                text = "ERD CONTROL",
-                                style = MaterialTheme.typography.displayLarge,
-                                color = Color.White
-                            )
-                            Spacer(modifier = Modifier.height(2.dp))
-                            Text(
-                                text = "Universal Bluetooth Audio HUD • ${devices.size} device(s) indexed",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = NeonCyan.copy(alpha = 0.9f)
-                            )
-                        }
-                    }
+                }
+                IconButton(
+                    onClick = onRefresh,
+                    modifier = Modifier.testTag("home_refresh_button")
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Refresh,
+                        contentDescription = "Refresh Bluetooth state",
+                        tint = TextSecondary
+                    )
                 }
             }
         }
 
-        // Permission / BT Disabled Banners
-        item {
-            PermissionAndBluetoothBanners(
-                hasPermissions = hasPermissions,
-                isBluetoothAvailable = isBluetoothAvailable,
-                isBluetoothEnabled = isBluetoothEnabled,
-                onRequestPermissions = onRequestPermissions,
-                onEnableBluetooth = onEnableBluetooth
-            )
+        // Permission or Bluetooth disabled state (never raw GATT timeout errors)
+        if (!hasPermissions || !isBluetoothAvailable || !isBluetoothEnabled) {
+            item {
+                PermissionAndBluetoothBanners(
+                    hasPermissions = hasPermissions,
+                    isBluetoothAvailable = isBluetoothAvailable,
+                    isBluetoothEnabled = isBluetoothEnabled,
+                    onRequestPermissions = onRequestPermissions,
+                    onEnableBluetooth = onEnableBluetooth
+                )
+            }
         }
 
-        // Active Connected Device Spotlight
-        if (connectedDevice != null) {
-            item {
-                CyberHudCard(
-                    glowAccent = CyberEmerald,
-                    animatedGlow = true,
-                    onClick = { onOpenConnected(connectedDevice.address) },
-                    modifier = Modifier.testTag("active_device_spotlight")
+        // Compact Active Device Card
+        item {
+            if (activeDevice != null) {
+                ActiveDeviceCard(
+                    device = activeDevice,
+                    routeLabel = if (mediaState.isBluetoothOutputActive) mediaState.activeOutputType else activeDevice.primaryAudioProfile,
+                    onOpenBattery = onOpenBattery,
+                    onConnectToggle = { onConnectToggle(activeDevice) }
+                )
+            } else {
+                CleanSurfaceCard(
+                    modifier = Modifier.testTag("no_active_device_card"),
+                    contentPadding = 20.dp
                 ) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -235,211 +161,346 @@ fun HomeDashboardScreen(
                     ) {
                         Box(
                             modifier = Modifier
-                                .size(52.dp)
+                                .size(48.dp)
                                 .clip(RoundedCornerShape(14.dp))
-                                .background(CyberEmerald.copy(alpha = 0.16f)),
+                                .background(MatteSurfaceElevated),
                             contentAlignment = Alignment.Center
                         ) {
                             Icon(
-                                imageVector = categoryIcon(connectedDevice.category),
-                                contentDescription = connectedDevice.category.label,
-                                tint = CyberEmerald,
-                                modifier = Modifier.size(30.dp)
+                                imageVector = Icons.Rounded.Bluetooth,
+                                contentDescription = "No active device",
+                                tint = TextSecondary,
+                                modifier = Modifier.size(24.dp)
                             )
                         }
-                        Spacer(modifier = Modifier.width(12.dp))
+                        Spacer(modifier = Modifier.width(14.dp))
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                text = "ACTIVE LINK",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = CyberEmerald
-                            )
-                            Text(
-                                text = connectedDevice.displayName,
-                                style = MaterialTheme.typography.titleLarge,
+                                text = "No Active Device",
+                                style = MaterialTheme.typography.titleMedium,
                                 color = MaterialTheme.colorScheme.onSurface
                             )
+                            Spacer(modifier = Modifier.height(2.dp))
                             Text(
-                                text = "${connectedDevice.brand} • ${connectedDevice.primaryAudioProfile} • BAT: ${connectedDevice.battery.levelPct?.let { "$it%" } ?: "N/A"}",
+                                text = "Connect any Bluetooth earbuds, headphones, or speaker.",
                                 style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                color = TextSecondary
                             )
                         }
                     }
-                    Spacer(modifier = Modifier.height(10.dp))
-                    CyberSoundWaveCanvas(
-                        isActive = mediaState.isMusicActive,
-                        primaryColor = CyberEmerald,
-                        secondaryColor = NeonCyan,
+                    Spacer(modifier = Modifier.height(14.dp))
+                    Button(
+                        onClick = onOpenDevices,
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(42.dp)
-                    )
-                    Spacer(modifier = Modifier.height(6.dp))
-                    Text(
-                        text = "Route: ${mediaState.activeOutputName} (${mediaState.activeOutputType})",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-            }
-        }
-
-        // Quick Module Bar
-        item {
-            CyberSectionHeader(
-                title = "Command Modules",
-                subtitle = statusMessage ?: "Offline-first • Zero tracking",
-                accent = ElectricPurple
-            )
-            Spacer(modifier = Modifier.height(8.dp))
-            LazyRow(
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                contentPadding = PaddingValues(end = 8.dp)
-            ) {
-                items(quickActions) { qa ->
-                    Surface(
-                        modifier = Modifier
-                            .width(92.dp)
-                            .clip(RoundedCornerShape(16.dp))
-                            .clickable(onClick = qa.onClick)
-                            .testTag(qa.tag),
-                        shape = RoundedCornerShape(16.dp),
-                        color = CyberCardSurface,
-                        border = BorderStroke(1.dp, qa.accent.copy(alpha = 0.45f))
+                            .height(48.dp)
+                            .testTag("home_browse_devices_btn"),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = AccentTeal,
+                            contentColor = AccentTealText
+                        ),
+                        shape = RoundedCornerShape(12.dp)
                     ) {
-                        Column(
-                            modifier = Modifier.padding(vertical = 12.dp, horizontal = 8.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(38.dp)
-                                    .clip(CircleShape)
-                                    .background(qa.accent.copy(alpha = 0.14f)),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Icon(
-                                    imageVector = qa.icon,
-                                    contentDescription = qa.title,
-                                    tint = qa.accent,
-                                    modifier = Modifier.size(20.dp)
-                                )
-                            }
-                            Spacer(modifier = Modifier.height(6.dp))
-                            Text(
-                                text = qa.title,
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurface,
-                                maxLines = 1
-                            )
-                        }
+                        Text("Browse Devices", style = MaterialTheme.typography.labelLarge)
                     }
                 }
             }
         }
 
-        // Telemetry Strip
+        // Quick Control Grid (4 clean cards)
         item {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                MetricTile(
-                    label = "CONNECTED",
-                    value = devices.count { it.isConnected }.toString(),
-                    accent = CyberEmerald,
-                    modifier = Modifier.weight(1f)
-                )
-                MetricTile(
-                    label = "PAIRED",
-                    value = devices.count { it.isPaired }.toString(),
-                    accent = NeonCyan,
-                    modifier = Modifier.weight(1f)
-                )
-                MetricTile(
-                    label = "DISCOVERED",
-                    value = devices.count { !it.isPaired }.toString(),
-                    accent = CyberMagenta,
-                    modifier = Modifier.weight(1f)
-                )
-            }
-        }
-
-        // Universal Device Dashboard List
-        item {
-            CyberSectionHeader(
-                title = "Universal Device Dashboard",
-                subtitle = "All brands • TWS, Earbuds, Neckbands, AirPods, Headphones, Speakers & Car Audio",
-                accent = NeonCyan
+            CleanSectionHeader(
+                title = "Quick Controls",
+                subtitle = if (eqState.noiseMode != NoiseControlMode.OFF) {
+                    "${eqState.noiseEngine.label} active"
+                } else {
+                    "Works with all Bluetooth audio devices"
+                }
             )
-        }
-
-        if (devices.isEmpty()) {
-            item {
-                EmptyCyberState(
-                    icon = Icons.Rounded.BluetoothSearching,
-                    title = "No Bluetooth Audio Devices Yet",
-                    description = "Pair your earbuds, headphones, speaker, or car audio in Android Bluetooth settings, or launch the Dual Radar Scanner to discover nearby hardware.",
-                    accent = NeonCyan,
-                    action = {
-                        Button(
-                            onClick = onOpenScanner,
-                            modifier = Modifier.testTag("empty_open_scanner_btn"),
-                            colors = ButtonDefaults.buttonColors(containerColor = NeonCyan, contentColor = CyberVoidBlack)
-                        ) {
-                            Icon(Icons.Rounded.Radar, contentDescription = null, modifier = Modifier.size(18.dp))
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text("OPEN SCANNER", style = MaterialTheme.typography.labelLarge)
-                        }
+            Spacer(modifier = Modifier.height(10.dp))
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    QuickControlTile(
+                        title = "Noise Control",
+                        value = eqState.noiseMode.shortLabel,
+                        icon = Icons.Rounded.Hearing,
+                        active = eqState.noiseMode != NoiseControlMode.OFF,
+                        onClick = onOpenAudio,
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("qa_noise")
+                    )
+                    QuickControlTile(
+                        title = "Equalizer",
+                        value = if (eqState.isEnabled) eqState.selectedPreset else "Off",
+                        icon = Icons.Rounded.GraphicEq,
+                        active = eqState.isEnabled,
+                        onClick = onOpenAudio,
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("qa_eq")
+                    )
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    val boostOrLatencyLabel = when {
+                        eqState.lowLatencyEnabled && eqState.volumeBoostEnabled -> "Low + Boost"
+                        eqState.lowLatencyEnabled -> "Low Latency"
+                        eqState.volumeBoostEnabled -> "+${String.format("%.1f", eqState.volumeBoostGainMb / 100f)} dB"
+                        else -> "Standard"
                     }
-                )
-            }
-        } else {
-            items(devices, key = { it.address }) { device ->
-                UniversalDeviceCard(
-                    device = device,
-                    compact = compactHud,
-                    onOpenDevice = { onOpenConnected(device.address) },
-                    onInspectGatt = { onOpenDiagnostics(device.address) },
-                    onConnectToggle = { onConnectToggle(device) },
-                    onToggleFavorite = { onToggleFavorite(device) }
-                )
+                    QuickControlTile(
+                        title = "Latency / Boost",
+                        value = boostOrLatencyLabel,
+                        icon = Icons.Rounded.Speed,
+                        active = eqState.lowLatencyEnabled || eqState.volumeBoostEnabled,
+                        onClick = onOpenAudio,
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("qa_boost")
+                    )
+                    QuickControlTile(
+                        title = "Diagnostics",
+                        value = if (activeDevice?.gattReport?.services?.isNotEmpty() == true) {
+                            "${activeDevice.gattReport.services.size} GATT"
+                        } else {
+                            "Inspect"
+                        },
+                        icon = Icons.Rounded.Memory,
+                        active = false,
+                        onClick = {
+                            onOpenDiagnostics(activeDevice?.address ?: devices.firstOrNull()?.address.orEmpty())
+                        },
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("qa_diag")
+                    )
+                }
             }
         }
 
-        item { Spacer(modifier = Modifier.height(12.dp)) }
+        // Clean summary link to Devices list
+        item {
+            val connectedCount = devices.count { it.isConnected }
+            val pairedCount = devices.count { it.isPaired }
+            CleanSurfaceCard(
+                onClick = onOpenDevices,
+                modifier = Modifier.testTag("home_devices_summary_card"),
+                contentPadding = 16.dp
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "All Devices",
+                            style = MaterialTheme.typography.titleMedium,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        Spacer(modifier = Modifier.height(2.dp))
+                        Text(
+                            text = "$connectedCount connected · $pairedCount paired · ${devices.size} total",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = TextSecondary
+                        )
+                    }
+                    Icon(
+                        imageVector = Icons.Rounded.ChevronRight,
+                        contentDescription = "Open Devices",
+                        tint = TextMuted
+                    )
+                }
+            }
+        }
+
+        item { Spacer(modifier = Modifier.height(8.dp)) }
     }
 }
 
 @Composable
-private fun MetricTile(
-    label: String,
-    value: String,
-    accent: Color,
-    modifier: Modifier = Modifier
+private fun ActiveDeviceCard(
+    device: BluetoothDeviceUiModel,
+    routeLabel: String,
+    onOpenBattery: () -> Unit,
+    onConnectToggle: () -> Unit
 ) {
-    Surface(
-        modifier = modifier,
-        shape = RoundedCornerShape(14.dp),
-        color = CyberCardSurface,
-        border = BorderStroke(1.dp, CyberOutline)
+    val batteryPct = device.battery.levelPct
+    val isConnected = device.isConnected
+
+    CleanSurfaceCard(
+        modifier = Modifier.testTag("active_device_spotlight"),
+        contentPadding = 18.dp
     ) {
-        Column(
-            modifier = Modifier.padding(vertical = 12.dp, horizontal = 10.dp),
-            horizontalAlignment = Alignment.CenterHorizontally
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(50.dp)
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(if (isConnected) AccentTealDim else MatteSurfaceElevated),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = categoryIcon(device.category),
+                    contentDescription = device.category.label,
+                    tint = if (isConnected) AccentTeal else TextSecondary,
+                    modifier = Modifier.size(26.dp)
+                )
+            }
+            Spacer(modifier = Modifier.width(14.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = device.displayName,
+                    style = MaterialTheme.typography.titleLarge,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Spacer(modifier = Modifier.height(4.dp))
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    CleanStatusChip(
+                        label = if (isConnected) "Connected" else "Paired",
+                        tint = if (isConnected) StatusConnected else TextSecondary,
+                        showDot = isConnected
+                    )
+                    Text(
+                        text = routeLabel,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = TextSecondary
+                    )
+                }
+            }
+        }
+
+        Spacer(modifier = Modifier.height(16.dp))
+
+        // Slim battery progress bar
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
         ) {
             Text(
-                text = value,
-                style = MaterialTheme.typography.headlineMedium,
-                color = accent
+                text = "Battery",
+                style = MaterialTheme.typography.bodySmall,
+                color = TextSecondary
             )
-            Spacer(modifier = Modifier.height(2.dp))
             Text(
-                text = label,
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
+                text = batteryPct?.let { "$it%" } ?: "Not reported",
+                style = MaterialTheme.typography.labelMedium,
+                color = if (batteryPct != null) MaterialTheme.colorScheme.onSurface else TextMuted
             )
         }
+        Spacer(modifier = Modifier.height(6.dp))
+        LinearProgressIndicator(
+            progress = { ((batteryPct ?: 0) / 100f).coerceIn(0f, 1f) },
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(6.dp)
+                .clip(RoundedCornerShape(50)),
+            color = if (batteryPct != null) AccentTeal else MatteDivider,
+            trackColor = MatteSurfaceElevated,
+            strokeCap = StrokeCap.Round
+        )
+
+        Spacer(modifier = Modifier.height(16.dp))
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Button(
+                onClick = onConnectToggle,
+                modifier = Modifier
+                    .weight(1f)
+                    .height(48.dp)
+                    .testTag("active_connect_toggle_btn"),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = if (isConnected) StatusErrorContainer else AccentTeal,
+                    contentColor = if (isConnected) StatusError else AccentTealText
+                ),
+                shape = RoundedCornerShape(12.dp)
+            ) {
+                Icon(
+                    imageVector = if (isConnected) Icons.Rounded.LinkOff else Icons.Rounded.Link,
+                    contentDescription = null,
+                    modifier = Modifier.size(18.dp)
+                )
+                Spacer(modifier = Modifier.width(6.dp))
+                Text(
+                    text = if (isConnected) "Disconnect" else "Connect",
+                    style = MaterialTheme.typography.labelLarge
+                )
+            }
+            OutlinedButton(
+                onClick = onOpenBattery,
+                modifier = Modifier
+                    .height(48.dp)
+                    .testTag("active_battery_btn"),
+                shape = RoundedCornerShape(12.dp)
+            ) {
+                Text("Battery", style = MaterialTheme.typography.labelMedium, color = TextSecondary)
+            }
+        }
+    }
+}
+
+@Composable
+private fun QuickControlTile(
+    title: String,
+    value: String,
+    icon: ImageVector,
+    active: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    CleanSurfaceCard(
+        modifier = modifier,
+        containerColor = if (active) AccentTealDim else MaterialTheme.colorScheme.surface,
+        borderColor = if (active) AccentTeal.copy(alpha = 0.45f) else MatteDivider,
+        contentPadding = 16.dp,
+        onClick = onClick
+    ) {
+        Box(
+            modifier = Modifier
+                .size(38.dp)
+                .clip(RoundedCornerShape(10.dp))
+                .background(if (active) AccentTeal.copy(alpha = 0.16f) else MatteSurfaceElevated),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = title,
+                tint = if (active) AccentTeal else TextSecondary,
+                modifier = Modifier.size(20.dp)
+            )
+        }
+        Spacer(modifier = Modifier.height(12.dp))
+        Text(
+            text = title,
+            style = MaterialTheme.typography.titleSmall,
+            color = MaterialTheme.colorScheme.onSurface,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
+        Spacer(modifier = Modifier.height(2.dp))
+        Text(
+            text = value,
+            style = MaterialTheme.typography.bodySmall,
+            color = if (active) AccentTeal else TextSecondary,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
     }
 }

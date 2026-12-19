@@ -205,15 +205,40 @@ data class EqBandInfo(
         }
 }
 
+enum class NoiseControlMode(val label: String, val shortLabel: String, val description: String) {
+    OFF("Off", "Off", "Standard unaltered audio"),
+    NOISE_REDUCTION("Noise Reduction", "Noise Cut", "Low-end rumble cut and noise-floor attenuation"),
+    AMBIENT("Ambient / Voice Focus", "Voice Focus", "Clearer speech and vocal presence")
+}
+
+enum class NoiseControlEngineType(val label: String) {
+    HARDWARE_ANC("Hardware ANC"),
+    SOFTWARE_DSP("Software Audio Processing")
+}
+
 data class EqState(
     val isSupported: Boolean = false,
     val isEnabled: Boolean = false,
-    val selectedPreset: String = "Balanced",
+    val selectedPreset: String = "Flat",
     val bands: List<EqBandInfo> = emptyList(),
     val bassBoostSupported: Boolean = false,
     val bassBoostStrength: Int = 0,
     val virtualizerSupported: Boolean = false,
     val virtualizerStrength: Int = 0,
+    val noiseMode: NoiseControlMode = NoiseControlMode.OFF,
+    val noiseEngine: NoiseControlEngineType = NoiseControlEngineType.SOFTWARE_DSP,
+    val hardwareAncAvailable: Boolean = false,
+    val hardwareAncDetail: String? = null,
+    val volumeBoostSupported: Boolean = false,
+    val volumeBoostEnabled: Boolean = false,
+    val volumeBoostGainMb: Int = 0,
+    val lowLatencySupported: Boolean = false,
+    val lowLatencyEnabled: Boolean = false,
+    val micNoiseSuppressionAvailable: Boolean = false,
+    val micEchoCancelAvailable: Boolean = false,
+    val micNoiseSuppressionEnabled: Boolean = false,
+    val dynamicsProcessingAvailable: Boolean = false,
+    val lrBalance: Float = 0f,
     val statusMessage: String? = null
 )
 

@@ -2,24 +2,27 @@ package com.example.ui.theme
 
 import androidx.compose.ui.graphics.Color
 
-// Pure AMOLED Obsidian Base
-val CyberVoidBlack = Color(0xFF020408)
-val CyberAmoledSurface = Color(0xFF070B14)
-val CyberCardSurface = Color(0xFF0C1222)
-val CyberCardElevated = Color(0xFF121B31)
-val CyberOutline = Color(0xFF1F2D4A)
+// Clean Matte Dark Surfaces
+val MatteBackground = Color(0xFF0F1115)
+val MatteSurface = Color(0xFF171A21)
+val MatteSurfaceElevated = Color(0xFF1E222B)
+val MatteSurfaceNav = Color(0xFF12151B)
+val MatteDivider = Color(0xFF242933)
 
-// Neon Cyberpunk Palette
-val NeonCyan = Color(0xFF00F0FF)
-val NeonCyanDim = Color(0xFF008B99)
-val ElectricPurple = Color(0xFFB026FF)
-val ElectricPurpleDim = Color(0xFF6B16A3)
-val CyberMagenta = Color(0xFFFF00A8)
-val CyberEmerald = Color(0xFF00FF9C)
-val CyberAmber = Color(0xFFFFB800)
-val CyberCrimson = Color(0xFFFF3366)
+// Calm Single Accent (Teal) & Muted Semantic Colors
+val AccentTeal = Color(0xFF2DD4BF)
+val AccentTealDim = Color(0xFF153431)
+val AccentTealText = Color(0xFF0B1F1D)
 
-// High-Contrast Text Tokens
-val CyberTextPrimary = Color(0xFFF2F7FF)
-val CyberTextSecondary = Color(0xFFA0B2CE)
-val CyberTextMuted = Color(0xFF637696)
+val SecondarySlate = Color(0xFF64748B)
+val SecondarySlateContainer = Color(0xFF1E2430)
+
+val StatusConnected = Color(0xFF34D399)
+val StatusWarning = Color(0xFFFBBF24)
+val StatusError = Color(0xFFF87171)
+val StatusErrorContainer = Color(0xFF2E1A1D)
+
+// Crisp Typography Colors
+val TextPrimary = Color(0xFFF3F4F6)
+val TextSecondary = Color(0xFF9CA3AF)
+val TextMuted = Color(0xFF6B7280)

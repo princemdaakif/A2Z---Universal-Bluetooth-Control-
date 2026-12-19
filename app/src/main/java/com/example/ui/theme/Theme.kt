@@ -7,47 +7,49 @@ import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.unit.dp
 
-private val CyberDarkColorScheme = darkColorScheme(
-    primary = NeonCyan,
-    onPrimary = CyberVoidBlack,
-    primaryContainer = CyberCardElevated,
-    onPrimaryContainer = NeonCyan,
-    secondary = ElectricPurple,
-    onSecondary = CyberTextPrimary,
-    secondaryContainer = ColorTokens.PurpleContainer,
-    onSecondaryContainer = CyberTextPrimary,
-    tertiary = CyberMagenta,
-    onTertiary = CyberTextPrimary,
-    background = CyberVoidBlack,
-    onBackground = CyberTextPrimary,
-    surface = CyberAmoledSurface,
-    onSurface = CyberTextPrimary,
-    surfaceVariant = CyberCardSurface,
-    onSurfaceVariant = CyberTextSecondary,
-    outline = CyberOutline,
-    outlineVariant = ColorTokens.SubtleOutline,
-    error = CyberCrimson,
-    onError = CyberTextPrimary
+private val MatteDarkColorScheme = darkColorScheme(
+    primary = AccentTeal,
+    onPrimary = AccentTealText,
+    primaryContainer = AccentTealDim,
+    onPrimaryContainer = AccentTeal,
+    secondary = SecondarySlate,
+    onSecondary = TextPrimary,
+    secondaryContainer = SecondarySlateContainer,
+    onSecondaryContainer = TextPrimary,
+    tertiary = AccentTeal,
+    onTertiary = AccentTealText,
+    background = MatteBackground,
+    onBackground = TextPrimary,
+    surface = MatteSurface,
+    onSurface = TextPrimary,
+    surfaceVariant = MatteSurfaceElevated,
+    onSurfaceVariant = TextSecondary,
+    surfaceContainerLowest = MatteBackground,
+    surfaceContainerLow = MatteSurfaceNav,
+    surfaceContainer = MatteSurface,
+    surfaceContainerHigh = MatteSurfaceElevated,
+    surfaceContainerHighest = MatteSurfaceElevated,
+    outline = MatteDivider,
+    outlineVariant = MatteDivider,
+    error = StatusError,
+    onError = MatteBackground,
+    errorContainer = StatusErrorContainer,
+    onErrorContainer = StatusError
 )
 
-private object ColorTokens {
-    val PurpleContainer = androidx.compose.ui.graphics.Color(0xFF26103C)
-    val SubtleOutline = androidx.compose.ui.graphics.Color(0xFF152038)
-}
-
-val CyberShapes = Shapes(
+val AppShapes = Shapes(
     small = RoundedCornerShape(10.dp),
     medium = RoundedCornerShape(16.dp),
-    large = RoundedCornerShape(22.dp),
-    extraLarge = RoundedCornerShape(28.dp)
+    large = RoundedCornerShape(20.dp),
+    extraLarge = RoundedCornerShape(24.dp)
 )
 
 @Composable
 fun ERDControlTheme(content: @Composable () -> Unit) {
     MaterialTheme(
-        colorScheme = CyberDarkColorScheme,
+        colorScheme = MatteDarkColorScheme,
         typography = AppTypography,
-        shapes = CyberShapes,
+        shapes = AppShapes,
         content = content
     )
 }

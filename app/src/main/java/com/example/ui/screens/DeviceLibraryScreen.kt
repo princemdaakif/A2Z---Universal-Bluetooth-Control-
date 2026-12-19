@@ -49,21 +49,22 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import com.example.bluetooth.BluetoothDeviceUiModel
 import com.example.data.CapabilityRecordEntity
-import com.example.ui.components.CyberHudCard
-import com.example.ui.components.CyberSectionHeader
-import com.example.ui.components.CyberStatusChip
-import com.example.ui.components.EmptyCyberState
+import com.example.ui.components.CleanEmptyState
+import com.example.ui.components.CleanSectionHeader
+import com.example.ui.components.CleanStatusChip
+import com.example.ui.components.CleanSurfaceCard
 import com.example.ui.components.categoryIcon
-import com.example.ui.components.connectionAccent
-import com.example.ui.theme.CyberAmber
-import com.example.ui.theme.CyberCardSurface
-import com.example.ui.theme.CyberCrimson
-import com.example.ui.theme.CyberEmerald
-import com.example.ui.theme.CyberOutline
-import com.example.ui.theme.CyberTextMuted
-import com.example.ui.theme.CyberVoidBlack
-import com.example.ui.theme.ElectricPurple
-import com.example.ui.theme.NeonCyan
+import com.example.ui.theme.AccentTeal
+import com.example.ui.theme.AccentTealDim
+import com.example.ui.theme.AccentTealText
+import com.example.ui.theme.MatteDivider
+import com.example.ui.theme.MatteSurface
+import com.example.ui.theme.MatteSurfaceElevated
+import com.example.ui.theme.StatusConnected
+import com.example.ui.theme.StatusError
+import com.example.ui.theme.StatusWarning
+import com.example.ui.theme.TextMuted
+import com.example.ui.theme.TextSecondary
 
 @Composable
 fun DeviceLibraryScreen(
@@ -85,21 +86,21 @@ fun DeviceLibraryScreen(
         var notesText by remember(dev.address) { mutableStateOf(dev.notes) }
         AlertDialog(
             onDismissRequest = { editingDevice = null },
-            containerColor = CyberCardSurface,
-            title = { Text("Edit Device Notes", color = NeonCyan) },
+            containerColor = MatteSurface,
+            title = { Text("Edit Device Notes", color = MaterialTheme.colorScheme.onSurface) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     OutlinedTextField(
                         value = aliasText,
                         onValueChange = { aliasText = it },
-                        label = { Text("Custom Alias") },
+                        label = { Text("Alias") },
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth()
                     )
                     OutlinedTextField(
                         value = notesText,
                         onValueChange = { notesText = it },
-                        label = { Text("Hardware Notes") },
+                        label = { Text("Notes") },
                         minLines = 2,
                         modifier = Modifier.fillMaxWidth()
                     )
@@ -111,13 +112,13 @@ fun DeviceLibraryScreen(
                         onUpdateMetadata(dev.address, aliasText, notesText)
                         editingDevice = null
                     },
-                    colors = ButtonDefaults.buttonColors(containerColor = NeonCyan, contentColor = CyberVoidBlack)
+                    colors = ButtonDefaults.buttonColors(containerColor = AccentTeal, contentColor = AccentTealText)
                 ) {
-                    Text("SAVE")
+                    Text("Save")
                 }
             },
             dismissButton = {
-                TextButton(onClick = { editingDevice = null }) { Text("CANCEL", color = CyberTextMuted) }
+                TextButton(onClick = { editingDevice = null }) { Text("Cancel", color = TextSecondary) }
             }
         )
     }
@@ -137,16 +138,16 @@ fun DeviceLibraryScreen(
         modifier = Modifier
             .fillMaxSize()
             .testTag("device_library_screen"),
-        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp),
+        contentPadding = PaddingValues(horizontal = 20.dp, vertical = 14.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         item {
             Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 IconButton(onClick = onBack, modifier = Modifier.testTag("library_back_btn")) {
-                    Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back", tint = NeonCyan)
+                    Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back", tint = TextSecondary)
                 }
                 Spacer(modifier = Modifier.width(4.dp))
-                Text("DEVICE LIBRARY", style = MaterialTheme.typography.headlineMedium, color = MaterialTheme.colorScheme.onSurface)
+                Text("Device Library", style = MaterialTheme.typography.headlineMedium, color = MaterialTheme.colorScheme.onBackground)
             }
         }
 
@@ -154,15 +155,15 @@ fun DeviceLibraryScreen(
             OutlinedTextField(
                 value = searchQuery,
                 onValueChange = onSearchChange,
-                leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null, tint = NeonCyan) },
-                placeholder = { Text("Search name, brand, category, or address...") },
+                leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null, tint = TextSecondary) },
+                placeholder = { Text("Search name, brand, or category...") },
                 singleLine = true,
-                shape = RoundedCornerShape(16.dp),
+                shape = RoundedCornerShape(14.dp),
                 colors = OutlinedTextFieldDefaults.colors(
-                    focusedBorderColor = NeonCyan,
-                    unfocusedBorderColor = CyberOutline,
-                    focusedContainerColor = CyberCardSurface,
-                    unfocusedContainerColor = CyberCardSurface
+                    focusedBorderColor = AccentTeal,
+                    unfocusedBorderColor = MatteDivider,
+                    focusedContainerColor = MatteSurface,
+                    unfocusedContainerColor = MatteSurface
                 ),
                 modifier = Modifier
                     .fillMaxWidth()
@@ -177,62 +178,66 @@ fun DeviceLibraryScreen(
                     selected = favoritesOnly,
                     onClick = onToggleFavoritesOnly,
                     leadingIcon = { Icon(Icons.Rounded.Star, contentDescription = null, modifier = Modifier.size(16.dp)) },
-                    label = { Text("Pinned Only", style = MaterialTheme.typography.labelSmall) },
+                    label = { Text("Favorites", style = MaterialTheme.typography.labelSmall) },
                     colors = FilterChipDefaults.filterChipColors(
-                        selectedContainerColor = CyberAmber.copy(alpha = 0.22f),
-                        selectedLabelColor = CyberAmber
+                        selectedContainerColor = AccentTealDim,
+                        selectedLabelColor = AccentTeal,
+                        selectedLeadingIconColor = StatusWarning,
+                        containerColor = MatteSurfaceElevated,
+                        labelColor = TextSecondary
                     ),
                     modifier = Modifier.testTag("library_favorites_filter")
                 )
-                CyberStatusChip("${capabilityRecords.size} DB CAPABILITY RECORDS", ElectricPurple)
+                CleanStatusChip("${capabilityRecords.size} records", TextSecondary)
             }
         }
 
         item {
-            CyberSectionHeader(
-                title = "Offline Device Registry (${filtered.size})",
-                subtitle = "Stored locally in Room SQLite — zero cloud sync required",
-                accent = NeonCyan
+            CleanSectionHeader(
+                title = "Saved Devices (${filtered.size})",
+                subtitle = "Stored locally on this device"
             )
         }
 
         if (filtered.isEmpty()) {
             item {
-                EmptyCyberState(
+                CleanEmptyState(
                     icon = Icons.Rounded.LibraryBooks,
-                    title = "Library Empty",
-                    description = "Paired and discovered Bluetooth audio devices are automatically indexed here for quick offline lookup and notes.",
-                    accent = ElectricPurple
+                    title = "No Saved Devices",
+                    description = "Paired and discovered Bluetooth audio devices are automatically saved here."
                 )
             }
         } else {
             items(filtered, key = { it.address }) { dev ->
-                val accent = connectionAccent(dev.connectionStatus)
-                CyberHudCard(glowAccent = accent, onClick = { onOpenDevice(dev.address) }) {
+                CleanSurfaceCard(onClick = { onOpenDevice(dev.address) }, contentPadding = 14.dp) {
                     Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                         Box(
                             modifier = Modifier
-                                .size(44.dp)
+                                .size(42.dp)
                                 .clip(RoundedCornerShape(12.dp))
-                                .background(accent.copy(alpha = 0.14f)),
+                                .background(if (dev.isConnected) AccentTealDim else MatteSurfaceElevated),
                             contentAlignment = Alignment.Center
                         ) {
-                            Icon(categoryIcon(dev.category), contentDescription = dev.category.label, tint = accent)
+                            Icon(
+                                imageVector = categoryIcon(dev.category),
+                                contentDescription = dev.category.label,
+                                tint = if (dev.isConnected) StatusConnected else TextSecondary,
+                                modifier = Modifier.size(20.dp)
+                            )
                         }
                         Spacer(modifier = Modifier.width(12.dp))
                         Column(modifier = Modifier.weight(1f)) {
-                            Text(dev.displayName, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface)
-                            Text("${dev.brand} • ${dev.category.label} • ${dev.address}", style = MaterialTheme.typography.bodySmall, color = CyberTextMuted)
+                            Text(dev.displayName, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurface)
+                            Text("${dev.brand} · ${dev.category.shortLabel}", style = MaterialTheme.typography.bodySmall, color = TextSecondary)
                             if (dev.notes.isNotBlank()) {
-                                Spacer(modifier = Modifier.height(4.dp))
-                                Text(dev.notes, style = MaterialTheme.typography.bodySmall, color = CyberEmerald)
+                                Text(dev.notes, style = MaterialTheme.typography.bodySmall, color = AccentTeal)
                             }
                         }
                         IconButton(onClick = { editingDevice = dev }) {
-                            Icon(Icons.Rounded.Edit, contentDescription = "Edit notes", tint = NeonCyan, modifier = Modifier.size(20.dp))
+                            Icon(Icons.Rounded.Edit, contentDescription = "Edit notes", tint = TextSecondary, modifier = Modifier.size(18.dp))
                         }
                         IconButton(onClick = { onDeleteDevice(dev.address) }) {
-                            Icon(Icons.Rounded.Delete, contentDescription = "Remove device", tint = CyberCrimson, modifier = Modifier.size(20.dp))
+                            Icon(Icons.Rounded.Delete, contentDescription = "Remove device", tint = StatusError, modifier = Modifier.size(18.dp))
                         }
                     }
                 }
@@ -241,30 +246,26 @@ fun DeviceLibraryScreen(
 
         if (capabilityRecords.isNotEmpty()) {
             item {
-                CyberSectionHeader(
-                    title = "Verified Capability Database",
-                    subtitle = "Independent of UI — updated from GATT DIS / verified plugins",
-                    accent = CyberEmerald
-                )
+                CleanSectionHeader(title = "Capability Records")
             }
             items(capabilityRecords, key = { it.deviceAddress }) { rec ->
                 Surface(
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(14.dp),
-                    color = CyberCardSurface,
-                    border = BorderStroke(1.dp, CyberOutline)
+                    color = MatteSurface,
+                    border = BorderStroke(1.dp, MatteDivider)
                 ) {
-                    Column(modifier = Modifier.padding(12.dp)) {
-                        Text(rec.modelSignature, style = MaterialTheme.typography.titleMedium, color = CyberEmerald)
-                        Text("${rec.deviceAddress} • Source: ${rec.verificationSource}", style = MaterialTheme.typography.bodySmall, color = CyberTextMuted)
+                    Column(modifier = Modifier.padding(14.dp)) {
+                        Text(rec.modelSignature, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurface)
+                        Text("${rec.deviceAddress} · ${rec.verificationSource}", style = MaterialTheme.typography.bodySmall, color = TextMuted)
                         rec.firmwareVersion?.let {
-                            Text("Firmware: $it", style = MaterialTheme.typography.labelSmall, color = NeonCyan)
+                            Text("Firmware: $it", style = MaterialTheme.typography.labelSmall, color = AccentTeal)
                         }
                     }
                 }
             }
         }
 
-        item { Spacer(modifier = Modifier.height(12.dp)) }
+        item { Spacer(modifier = Modifier.height(8.dp)) }
     }
 }

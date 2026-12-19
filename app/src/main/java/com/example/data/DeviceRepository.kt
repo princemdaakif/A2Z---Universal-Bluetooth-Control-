@@ -23,13 +23,13 @@ class DeviceRepository(private val db: ErdControlDatabase) {
 
     suspend fun seedBuiltInEqPresets() {
         val builtIns = listOf(
+            EqPresetEntity("Flat", "0.0,0.0,0.0,0.0,0.0", 0, 0, true),
+            EqPresetEntity("Bass Boost", "0.75,0.50,0.0,-0.10,0.05", 650, 100, true),
+            EqPresetEntity("Vocal / Call Clarity", "-0.30,0.0,0.65,0.55,0.20", 0, 100, true),
+            EqPresetEntity("Podcast", "-0.40,-0.10,0.55,0.45,0.10", 0, 0, true),
             EqPresetEntity("Balanced", "0.0,0.0,0.0,0.0,0.0", 0, 0, true),
-            EqPresetEntity("Bass Boost", "0.75,0.50,0.0,-0.10,0.05", 650, 150, true),
-            EqPresetEntity("Treble", "-0.10,0.0,0.15,0.50,0.75", 0, 200, true),
-            EqPresetEntity("Vocal Boost", "-0.25,0.0,0.65,0.55,0.15", 0, 100, true),
-            EqPresetEntity("Rock", "0.55,0.25,-0.15,0.35,0.60", 350, 250, true),
-            EqPresetEntity("Pop", "-0.15,0.35,0.55,0.30,-0.10", 200, 150, true),
-            EqPresetEntity("Classical", "0.40,0.20,0.0,0.25,0.45", 100, 400, true)
+            EqPresetEntity("Treble", "-0.10,0.0,0.15,0.50,0.75", 0, 150, true),
+            EqPresetEntity("Rock", "0.55,0.25,-0.15,0.35,0.60", 300, 150, true)
         )
         eqPresetDao.insertBuiltIns(builtIns)
     }

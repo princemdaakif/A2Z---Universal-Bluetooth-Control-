@@ -22,7 +22,13 @@ data class AppSettings(
     val compactHudMode: Boolean = false,
     val hapticFeedbackEnabled: Boolean = true,
     val eqEnabled: Boolean = false,
-    val selectedEqPreset: String = "Balanced"
+    val selectedEqPreset: String = "Flat",
+    val noiseControlMode: String = "OFF",
+    val volumeBoostEnabled: Boolean = false,
+    val volumeBoostGainMb: Int = 0,
+    val lowLatencyEnabled: Boolean = false,
+    val micNoiseSuppressionEnabled: Boolean = false,
+    val lrBalancePercent: Int = 0
 )
 
 class SettingsRepository(private val context: Context) {
@@ -36,6 +42,12 @@ class SettingsRepository(private val context: Context) {
         val HAPTIC_FEEDBACK = booleanPreferencesKey("haptic_feedback")
         val EQ_ENABLED = booleanPreferencesKey("eq_enabled")
         val EQ_PRESET = stringPreferencesKey("eq_preset")
+        val NOISE_MODE = stringPreferencesKey("noise_control_mode")
+        val VOLUME_BOOST_ENABLED = booleanPreferencesKey("volume_boost_enabled")
+        val VOLUME_BOOST_GAIN_MB = intPreferencesKey("volume_boost_gain_mb")
+        val LOW_LATENCY_ENABLED = booleanPreferencesKey("low_latency_enabled")
+        val MIC_NS_ENABLED = booleanPreferencesKey("mic_ns_enabled")
+        val LR_BALANCE_PCT = intPreferencesKey("lr_balance_pct")
     }
 
     val settings: Flow<AppSettings> = context.erdSettingsDataStore.data.map { prefs ->
@@ -48,7 +60,13 @@ class SettingsRepository(private val context: Context) {
             compactHudMode = prefs[Keys.COMPACT_HUD] ?: false,
             hapticFeedbackEnabled = prefs[Keys.HAPTIC_FEEDBACK] ?: true,
             eqEnabled = prefs[Keys.EQ_ENABLED] ?: false,
-            selectedEqPreset = prefs[Keys.EQ_PRESET] ?: "Balanced"
+            selectedEqPreset = prefs[Keys.EQ_PRESET] ?: "Flat",
+            noiseControlMode = prefs[Keys.NOISE_MODE] ?: "OFF",
+            volumeBoostEnabled = prefs[Keys.VOLUME_BOOST_ENABLED] ?: false,
+            volumeBoostGainMb = prefs[Keys.VOLUME_BOOST_GAIN_MB] ?: 0,
+            lowLatencyEnabled = prefs[Keys.LOW_LATENCY_ENABLED] ?: false,
+            micNoiseSuppressionEnabled = prefs[Keys.MIC_NS_ENABLED] ?: false,
+            lrBalancePercent = prefs[Keys.LR_BALANCE_PCT] ?: 0
         )
     }
 
@@ -86,5 +104,29 @@ class SettingsRepository(private val context: Context) {
 
     suspend fun setSelectedEqPreset(presetName: String) {
         context.erdSettingsDataStore.edit { it[Keys.EQ_PRESET] = presetName }
+    }
+
+    suspend fun setNoiseControlMode(mode: String) {
+        context.erdSettingsDataStore.edit { it[Keys.NOISE_MODE] = mode }
+    }
+
+    suspend fun setVolumeBoostEnabled(enabled: Boolean) {
+        context.erdSettingsDataStore.edit { it[Keys.VOLUME_BOOST_ENABLED] = enabled }
+    }
+
+    suspend fun setVolumeBoostGainMb(gainMb: Int) {
+        context.erdSettingsDataStore.edit { it[Keys.VOLUME_BOOST_GAIN_MB] = gainMb.coerceIn(0, 600) }
+    }
+
+    suspend fun setLowLatencyEnabled(enabled: Boolean) {
+        context.erdSettingsDataStore.edit { it[Keys.LOW_LATENCY_ENABLED] = enabled }
+    }
+
+    suspend fun setMicNoiseSuppressionEnabled(enabled: Boolean) {
+        context.erdSettingsDataStore.edit { it[Keys.MIC_NS_ENABLED] = enabled }
+    }
+
+    suspend fun setLrBalancePercent(balancePct: Int) {
+        context.erdSettingsDataStore.edit { it[Keys.LR_BALANCE_PCT] = balancePct.coerceIn(-100, 100) }
     }
 }

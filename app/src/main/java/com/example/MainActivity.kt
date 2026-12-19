@@ -24,16 +24,15 @@ import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.BatteryStd
-import androidx.compose.material.icons.outlined.BluetoothSearching
-import androidx.compose.material.icons.outlined.Dashboard
+import androidx.compose.material.icons.outlined.DevicesOther
 import androidx.compose.material.icons.outlined.GraphicEq
+import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.Settings
-import androidx.compose.material.icons.rounded.BatteryStd
-import androidx.compose.material.icons.rounded.BluetoothSearching
-import androidx.compose.material.icons.rounded.Dashboard
+import androidx.compose.material.icons.rounded.DevicesOther
 import androidx.compose.material.icons.rounded.GraphicEq
+import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
@@ -52,7 +51,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
@@ -64,7 +62,6 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import com.example.bluetooth.BluetoothPermissions
 import com.example.ui.ErdControlViewModel
-import com.example.ui.components.CyberAmoledBackground
 import com.example.ui.screens.AboutScreen
 import com.example.ui.screens.AudioControlsScreen
 import com.example.ui.screens.BatteryMonitorScreen
@@ -72,25 +69,25 @@ import com.example.ui.screens.ConnectedDeviceScreen
 import com.example.ui.screens.DeviceLibraryScreen
 import com.example.ui.screens.DeviceScannerScreen
 import com.example.ui.screens.DiagnosticsScreen
-import com.example.ui.screens.EqualizerScreen
 import com.example.ui.screens.HomeDashboardScreen
 import com.example.ui.screens.SettingsScreen
-import com.example.ui.theme.CyberAmoledSurface
-import com.example.ui.theme.CyberTextMuted
+import com.example.ui.theme.AccentTeal
+import com.example.ui.theme.AccentTealDim
 import com.example.ui.theme.ERDControlTheme
-import com.example.ui.theme.ElectricPurple
-import com.example.ui.theme.NeonCyan
+import com.example.ui.theme.MatteBackground
+import com.example.ui.theme.MatteDivider
+import com.example.ui.theme.MatteSurfaceNav
+import com.example.ui.theme.TextMuted
 
 object ErdRoutes {
     const val HOME = "home_dashboard"
-    const val SCANNER = "device_scanner"
+    const val DEVICES = "devices"
+    const val AUDIO = "audio"
+    const val SETTINGS = "settings"
     const val CONNECTED = "connected_device"
-    const val AUDIO = "universal_audio_controls"
     const val BATTERY = "battery_monitor"
-    const val EQUALIZER = "equalizer"
     const val DIAGNOSTICS = "device_diagnostics"
     const val LIBRARY = "device_library"
-    const val SETTINGS = "settings"
     const val ABOUT = "about"
 }
 
@@ -103,11 +100,10 @@ private data class TopNavItem(
 )
 
 private val topNavItems = listOf(
-    TopNavItem(ErdRoutes.HOME, "Hub", Icons.Rounded.Dashboard, Icons.Outlined.Dashboard, "nav_home"),
-    TopNavItem(ErdRoutes.SCANNER, "Scan", Icons.Rounded.BluetoothSearching, Icons.Outlined.BluetoothSearching, "nav_scanner"),
+    TopNavItem(ErdRoutes.HOME, "Home", Icons.Rounded.Home, Icons.Outlined.Home, "nav_home"),
+    TopNavItem(ErdRoutes.DEVICES, "Devices", Icons.Rounded.DevicesOther, Icons.Outlined.DevicesOther, "nav_devices"),
     TopNavItem(ErdRoutes.AUDIO, "Audio", Icons.Rounded.GraphicEq, Icons.Outlined.GraphicEq, "nav_audio"),
-    TopNavItem(ErdRoutes.BATTERY, "Battery", Icons.Rounded.BatteryStd, Icons.Outlined.BatteryStd, "nav_battery"),
-    TopNavItem(ErdRoutes.SETTINGS, "Config", Icons.Rounded.Settings, Icons.Outlined.Settings, "nav_settings")
+    TopNavItem(ErdRoutes.SETTINGS, "Settings", Icons.Rounded.Settings, Icons.Outlined.Settings, "nav_settings")
 )
 
 class MainActivity : ComponentActivity() {
@@ -140,6 +136,7 @@ fun ErdControlApp(viewModel: ErdControlViewModel) {
 
     val devices by viewModel.devices.collectAsStateWithLifecycle()
     val selectedDevice by viewModel.selectedDevice.collectAsStateWithLifecycle()
+    val selectedAddress by viewModel.selectedDeviceAddress.collectAsStateWithLifecycle()
     val mediaState by viewModel.mediaState.collectAsStateWithLifecycle()
     val eqState by viewModel.eqState.collectAsStateWithLifecycle()
     val eqPresets by viewModel.eqPresets.collectAsStateWithLifecycle()
@@ -152,8 +149,6 @@ fun ErdControlApp(viewModel: ErdControlViewModel) {
     val isScanning by viewModel.isScanning.collectAsStateWithLifecycle()
     val isInspectingGatt by viewModel.isInspectingGatt.collectAsStateWithLifecycle()
     val scanMode by viewModel.scanMode.collectAsStateWithLifecycle()
-    val statusMessage by viewModel.statusMessage.collectAsStateWithLifecycle()
-    val scannerCatFilter by viewModel.scannerCategoryFilter.collectAsStateWithLifecycle()
     val libraryQuery by viewModel.librarySearchQuery.collectAsStateWithLifecycle()
     val libraryFavOnly by viewModel.libraryFavoritesOnly.collectAsStateWithLifecycle()
     val toastMsg by viewModel.userToastMessage.collectAsStateWithLifecycle()
@@ -164,8 +159,6 @@ fun ErdControlApp(viewModel: ErdControlViewModel) {
             viewModel.consumeToast()
         }
     }
-
-    val context = androidx.compose.ui.platform.LocalContext.current
 
     val permissionsLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestMultiplePermissions()
@@ -209,20 +202,25 @@ fun ErdControlApp(viewModel: ErdControlViewModel) {
         }
     }
 
-    val connectedSpotlight = devices.firstOrNull { it.isConnected }
+    val activeDevice = selectedDevice ?: devices.firstOrNull { it.isConnected }
 
-    CyberAmoledBackground {
-        BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
-            val useRail = maxWidth >= 700.dp
+    BoxWithConstraints(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(MatteBackground)
+    ) {
+        val useRail = maxWidth >= 700.dp
 
-            Scaffold(
-                containerColor = Color.Transparent,
-                snackbarHost = { SnackbarHost(snackbarHostState) },
-                contentWindowInsets = WindowInsets.safeDrawing,
-                bottomBar = {
-                    if (!useRail) {
+        Scaffold(
+            containerColor = MatteBackground,
+            snackbarHost = { SnackbarHost(snackbarHostState) },
+            contentWindowInsets = WindowInsets.safeDrawing,
+            bottomBar = {
+                if (!useRail) {
+                    Box {
                         NavigationBar(
-                            containerColor = CyberAmoledSurface.copy(alpha = 0.96f),
+                            containerColor = MatteSurfaceNav,
+                            tonalElevation = 0.dp,
                             windowInsets = WindowInsets.navigationBars
                         ) {
                             topNavItems.forEach { item ->
@@ -244,254 +242,243 @@ fun ErdControlApp(viewModel: ErdControlViewModel) {
                                         )
                                     },
                                     colors = NavigationBarItemDefaults.colors(
-                                        selectedIconColor = NeonCyan,
-                                        selectedTextColor = NeonCyan,
-                                        indicatorColor = ElectricPurple.copy(alpha = 0.25f),
-                                        unselectedIconColor = CyberTextMuted,
-                                        unselectedTextColor = CyberTextMuted
+                                        selectedIconColor = AccentTeal,
+                                        selectedTextColor = AccentTeal,
+                                        indicatorColor = AccentTealDim,
+                                        unselectedIconColor = TextMuted,
+                                        unselectedTextColor = TextMuted
                                     ),
                                     modifier = Modifier.testTag(item.testTag)
                                 )
                             }
+                        }
+                        HorizontalDivider(color = MatteDivider, thickness = 1.dp)
+                    }
+                }
+            }
+        ) { innerPadding ->
+            Row(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(innerPadding)
+            ) {
+                if (useRail) {
+                    NavigationRail(
+                        containerColor = MatteSurfaceNav,
+                        modifier = Modifier
+                            .fillMaxHeight()
+                            .windowInsetsPadding(WindowInsets.navigationBars)
+                    ) {
+                        topNavItems.forEach { item ->
+                            val selected = currentRoute == item.route
+                            NavigationRailItem(
+                                selected = selected,
+                                onClick = { navigateTop(item.route) },
+                                icon = {
+                                    Icon(
+                                        imageVector = if (selected) item.selectedIcon else item.unselectedIcon,
+                                        contentDescription = item.label
+                                    )
+                                },
+                                label = { Text(item.label, style = MaterialTheme.typography.labelSmall) },
+                                colors = NavigationRailItemDefaults.colors(
+                                    selectedIconColor = AccentTeal,
+                                    selectedTextColor = AccentTeal,
+                                    indicatorColor = AccentTealDim,
+                                    unselectedIconColor = TextMuted,
+                                    unselectedTextColor = TextMuted
+                                ),
+                                modifier = Modifier.testTag(item.testTag)
+                            )
                         }
                     }
                 }
-            ) { innerPadding ->
-                Row(
+
+                Box(
                     modifier = Modifier
-                        .fillMaxSize()
-                        .padding(innerPadding)
+                        .weight(1f)
+                        .fillMaxHeight(),
+                    contentAlignment = Alignment.TopCenter
                 ) {
-                    if (useRail) {
-                        NavigationRail(
-                            containerColor = CyberAmoledSurface.copy(alpha = 0.96f),
-                            modifier = Modifier
-                                .fillMaxHeight()
-                                .windowInsetsPadding(WindowInsets.navigationBars)
-                                .background(CyberAmoledSurface)
-                        ) {
-                            topNavItems.forEach { item ->
-                                val selected = currentRoute == item.route
-                                NavigationRailItem(
-                                    selected = selected,
-                                    onClick = { navigateTop(item.route) },
-                                    icon = {
-                                        Icon(
-                                            imageVector = if (selected) item.selectedIcon else item.unselectedIcon,
-                                            contentDescription = item.label
-                                        )
-                                    },
-                                    label = { Text(item.label, style = MaterialTheme.typography.labelSmall) },
-                                    colors = NavigationRailItemDefaults.colors(
-                                        selectedIconColor = NeonCyan,
-                                        selectedTextColor = NeonCyan,
-                                        indicatorColor = ElectricPurple.copy(alpha = 0.25f),
-                                        unselectedIconColor = CyberTextMuted,
-                                        unselectedTextColor = CyberTextMuted
-                                    ),
-                                    modifier = Modifier.testTag(item.testTag)
-                                )
-                            }
-                        }
-                    }
-
-                    Box(
+                    NavHost(
+                        navController = navController,
+                        startDestination = ErdRoutes.HOME,
                         modifier = Modifier
-                            .weight(1f)
-                            .fillMaxHeight(),
-                        contentAlignment = Alignment.TopCenter
+                            .fillMaxSize()
+                            .widthIn(max = 840.dp)
                     ) {
-                        NavHost(
-                            navController = navController,
-                            startDestination = ErdRoutes.HOME,
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .widthIn(max = 840.dp)
-                        ) {
-                            composable(ErdRoutes.HOME) {
-                                HomeDashboardScreen(
-                                    devices = devices,
-                                    connectedDevice = connectedSpotlight,
-                                    mediaState = mediaState,
-                                    hasPermissions = hasPermissions,
-                                    isBluetoothAvailable = isBtAvailable,
-                                    isBluetoothEnabled = isBtEnabled,
-                                    isScanning = isScanning,
-                                    compactHud = settings.compactHudMode,
-                                    statusMessage = statusMessage,
-                                    onRequestPermissions = requestAllPermissions,
-                                    onEnableBluetooth = requestEnableBluetooth,
-                                    onRefresh = { viewModel.refreshState() },
-                                    onOpenScanner = { navigateTop(ErdRoutes.SCANNER) },
-                                    onOpenConnected = { addr ->
-                                        viewModel.selectDevice(addr)
-                                        navController.navigate(ErdRoutes.CONNECTED)
-                                    },
-                                    onOpenDiagnostics = { addr ->
-                                        if (addr.isNotBlank()) viewModel.selectDevice(addr)
-                                        navController.navigate(ErdRoutes.DIAGNOSTICS)
-                                    },
-                                    onOpenEqualizer = { navController.navigate(ErdRoutes.EQUALIZER) },
-                                    onOpenLibrary = { navController.navigate(ErdRoutes.LIBRARY) },
-                                    onOpenSettings = { navigateTop(ErdRoutes.SETTINGS) },
-                                    onOpenAbout = { navController.navigate(ErdRoutes.ABOUT) },
-                                    onOpenBattery = { navigateTop(ErdRoutes.BATTERY) },
-                                    onConnectToggle = { dev ->
-                                        if (dev.isConnected) viewModel.disconnectOrManage(dev.address)
-                                        else viewModel.connectOrManage(dev.address)
-                                    },
-                                    onToggleFavorite = { viewModel.toggleFavorite(it) }
-                                )
-                            }
+                        composable(ErdRoutes.HOME) {
+                            HomeDashboardScreen(
+                                devices = devices,
+                                activeDevice = activeDevice,
+                                mediaState = mediaState,
+                                eqState = eqState,
+                                hasPermissions = hasPermissions,
+                                isBluetoothAvailable = isBtAvailable,
+                                isBluetoothEnabled = isBtEnabled,
+                                onRequestPermissions = requestAllPermissions,
+                                onEnableBluetooth = requestEnableBluetooth,
+                                onRefresh = { viewModel.refreshState() },
+                                onOpenDevices = { navigateTop(ErdRoutes.DEVICES) },
+                                onOpenAudio = { navigateTop(ErdRoutes.AUDIO) },
+                                onOpenDiagnostics = { addr ->
+                                    if (addr.isNotBlank()) viewModel.selectDevice(addr)
+                                    navController.navigate(ErdRoutes.DIAGNOSTICS)
+                                },
+                                onOpenBattery = { navController.navigate(ErdRoutes.BATTERY) },
+                                onConnectToggle = { dev ->
+                                    if (dev.isConnected) viewModel.disconnectOrManage(dev.address)
+                                    else viewModel.connectOrManage(dev.address)
+                                }
+                            )
+                        }
 
-                            composable(ErdRoutes.SCANNER) {
-                                DeviceScannerScreen(
-                                    devices = devices,
-                                    scanMode = scanMode,
-                                    isScanning = isScanning,
-                                    selectedCategory = scannerCatFilter,
-                                    hasPermissions = hasPermissions,
-                                    isBluetoothAvailable = isBtAvailable,
-                                    isBluetoothEnabled = isBtEnabled,
-                                    statusMessage = statusMessage,
-                                    onSetScanMode = { viewModel.setScanMode(it) },
-                                    onToggleScan = { viewModel.toggleScan() },
-                                    onSelectCategory = { viewModel.setScannerCategoryFilter(it) },
-                                    onRequestPermissions = requestAllPermissions,
-                                    onEnableBluetooth = requestEnableBluetooth,
-                                    onOpenDevice = { addr ->
-                                        viewModel.selectDevice(addr)
-                                        navController.navigate(ErdRoutes.CONNECTED)
-                                    },
-                                    onInspectGatt = { addr ->
-                                        viewModel.inspectGatt(addr)
-                                        navController.navigate(ErdRoutes.DIAGNOSTICS)
-                                    },
-                                    onConnectToggle = { dev ->
-                                        if (dev.isConnected) viewModel.disconnectOrManage(dev.address)
-                                        else viewModel.connectOrManage(dev.address)
-                                    },
-                                    onToggleFavorite = { viewModel.toggleFavorite(it) }
-                                )
-                            }
+                        composable(ErdRoutes.DEVICES) {
+                            DeviceScannerScreen(
+                                devices = devices,
+                                activeDeviceAddress = selectedAddress ?: activeDevice?.address,
+                                scanMode = scanMode,
+                                isScanning = isScanning,
+                                hasPermissions = hasPermissions,
+                                isBluetoothAvailable = isBtAvailable,
+                                isBluetoothEnabled = isBtEnabled,
+                                onSetScanMode = { viewModel.setScanMode(it) },
+                                onToggleScan = { viewModel.toggleScan() },
+                                onRequestPermissions = requestAllPermissions,
+                                onEnableBluetooth = requestEnableBluetooth,
+                                onSetActive = { viewModel.selectDevice(it) },
+                                onRenameAlias = { addr, alias, notes ->
+                                    viewModel.updateDeviceMetadata(addr, alias, notes)
+                                },
+                                onInspectDiagnostics = { addr ->
+                                    viewModel.selectDevice(addr)
+                                    navController.navigate(ErdRoutes.DIAGNOSTICS)
+                                },
+                                onOpenSystemBtSettings = { viewModel.openBluetoothSettings() },
+                                onConnectToggle = { dev ->
+                                    if (dev.isConnected) viewModel.disconnectOrManage(dev.address)
+                                    else viewModel.connectOrManage(dev.address)
+                                },
+                                onToggleFavorite = { viewModel.toggleFavorite(it) }
+                            )
+                        }
 
-                            composable(ErdRoutes.CONNECTED) {
-                                ConnectedDeviceScreen(
-                                    device = selectedDevice,
-                                    isInspectingGatt = isInspectingGatt,
-                                    showUnsupportedFeatures = settings.showUnsupportedFeatures,
-                                    onBack = { navController.popBackStack() },
-                                    onConnectToggle = { dev ->
-                                        if (dev.isConnected) viewModel.disconnectOrManage(dev.address)
-                                        else viewModel.connectOrManage(dev.address)
-                                    },
-                                    onInspectGatt = { viewModel.inspectGatt(it) },
-                                    onOpenAudioControls = { navigateTop(ErdRoutes.AUDIO) },
-                                    onOpenSystemBtSettings = { viewModel.openBluetoothSettings() }
-                                )
-                            }
+                        composable(ErdRoutes.AUDIO) {
+                            AudioControlsScreen(
+                                mediaState = mediaState,
+                                eqState = eqState,
+                                presets = eqPresets,
+                                activeDevice = activeDevice,
+                                onNoiseModeChange = { viewModel.setNoiseControlMode(it) },
+                                onToggleEq = { viewModel.toggleEq(it) },
+                                onBandChange = { idx, level -> viewModel.setEqBand(idx, level) },
+                                onApplyPreset = { viewModel.applyEqPreset(it) },
+                                onSaveCustomPreset = { viewModel.saveCustomPreset(it) },
+                                onDeleteCustomPreset = { viewModel.deleteCustomPreset(it) },
+                                onBassBoostChange = { viewModel.setBassBoost(it) },
+                                onVirtualizerChange = { viewModel.setVirtualizer(it) },
+                                onVolumeBoostToggle = { viewModel.setVolumeBoostEnabled(it) },
+                                onVolumeBoostGainChange = { viewModel.setVolumeBoostGain(it) },
+                                onLowLatencyToggle = { viewModel.setLowLatencyEnabled(it) },
+                                onMicNsToggle = { viewModel.setMicNoiseSuppressionEnabled(it) },
+                                onLrBalanceChange = { viewModel.setLrBalance(it) },
+                                onPlayPause = { viewModel.playPause() },
+                                onNext = { viewModel.nextTrack() },
+                                onPrevious = { viewModel.previousTrack() },
+                                onSetVolume = { viewModel.setVolume(it) },
+                                onToggleMute = { viewModel.toggleMute() },
+                                onOpenOutputSwitcher = { viewModel.openAudioOutputSwitcher() }
+                            )
+                        }
 
-                            composable(ErdRoutes.AUDIO) {
-                                AudioControlsScreen(
-                                    mediaState = mediaState,
-                                    connectedDevice = connectedSpotlight,
-                                    onPlayPause = { viewModel.playPause() },
-                                    onNext = { viewModel.nextTrack() },
-                                    onPrevious = { viewModel.previousTrack() },
-                                    onVolumeUp = { viewModel.volumeUp() },
-                                    onVolumeDown = { viewModel.volumeDown() },
-                                    onSetVolume = { viewModel.setVolume(it) },
-                                    onToggleMute = { viewModel.toggleMute() },
-                                    onOpenOutputSwitcher = { viewModel.openAudioOutputSwitcher() },
-                                    onOpenEqualizer = { navController.navigate(ErdRoutes.EQUALIZER) }
-                                )
-                            }
+                        composable(ErdRoutes.CONNECTED) {
+                            ConnectedDeviceScreen(
+                                device = selectedDevice,
+                                isInspectingGatt = isInspectingGatt,
+                                showUnsupportedFeatures = settings.showUnsupportedFeatures,
+                                onBack = { navController.popBackStack() },
+                                onConnectToggle = { dev ->
+                                    if (dev.isConnected) viewModel.disconnectOrManage(dev.address)
+                                    else viewModel.connectOrManage(dev.address)
+                                },
+                                onInspectGatt = { viewModel.inspectGatt(it) },
+                                onOpenAudioControls = { navigateTop(ErdRoutes.AUDIO) },
+                                onOpenSystemBtSettings = { viewModel.openBluetoothSettings() }
+                            )
+                        }
 
-                            composable(ErdRoutes.BATTERY) {
-                                BatteryMonitorScreen(
-                                    devices = devices,
-                                    selectedDevice = selectedDevice,
-                                    history = batteryHistory,
-                                    settings = settings,
-                                    onSelectDevice = { viewModel.selectDevice(it) },
-                                    onSetThreshold = { viewModel.setLowBatteryThreshold(it) },
-                                    onToggleNotifications = { viewModel.setLowBatteryNotifications(it) },
-                                    onClearHistory = { viewModel.clearBatteryHistory() }
-                                )
-                            }
+                        composable(ErdRoutes.BATTERY) {
+                            BatteryMonitorScreen(
+                                devices = devices,
+                                selectedDevice = selectedDevice,
+                                history = batteryHistory,
+                                settings = settings,
+                                onBack = { navController.popBackStack() },
+                                onSelectDevice = { viewModel.selectDevice(it) },
+                                onSetThreshold = { viewModel.setLowBatteryThreshold(it) },
+                                onToggleNotifications = { viewModel.setLowBatteryNotifications(it) },
+                                onClearHistory = { viewModel.clearBatteryHistory() }
+                            )
+                        }
 
-                            composable(ErdRoutes.EQUALIZER) {
-                                EqualizerScreen(
-                                    eqState = eqState,
-                                    presets = eqPresets,
-                                    onBack = { navController.popBackStack() },
-                                    onToggleEnabled = { viewModel.toggleEq(it) },
-                                    onBandChange = { idx, level -> viewModel.setEqBand(idx, level) },
-                                    onBassBoostChange = { viewModel.setBassBoost(it) },
-                                    onVirtualizerChange = { viewModel.setVirtualizer(it) },
-                                    onApplyPreset = { viewModel.applyEqPreset(it) },
-                                    onSaveCustomPreset = { viewModel.saveCustomPreset(it) },
-                                    onDeleteCustomPreset = { viewModel.deleteCustomPreset(it) }
-                                )
-                            }
+                        composable(ErdRoutes.DIAGNOSTICS) {
+                            DiagnosticsScreen(
+                                device = selectedDevice,
+                                isInspectingGatt = isInspectingGatt,
+                                onBack = { navController.popBackStack() },
+                                onRunGattInspection = { viewModel.inspectGatt(it) },
+                                onExportTxt = { viewModel.exportDiagnosticReport(it, asJson = false) },
+                                onExportJson = { viewModel.exportDiagnosticReport(it, asJson = true) }
+                            )
+                        }
 
-                            composable(ErdRoutes.DIAGNOSTICS) {
-                                DiagnosticsScreen(
-                                    device = selectedDevice,
-                                    isInspectingGatt = isInspectingGatt,
-                                    onBack = { navController.popBackStack() },
-                                    onRunGattInspection = { viewModel.inspectGatt(it) },
-                                    onExportTxt = { viewModel.exportDiagnosticReport(it, asJson = false) },
-                                    onExportJson = { viewModel.exportDiagnosticReport(it, asJson = true) }
-                                )
-                            }
+                        composable(ErdRoutes.LIBRARY) {
+                            DeviceLibraryScreen(
+                                devices = devices,
+                                capabilityRecords = capabilityRecords,
+                                searchQuery = libraryQuery,
+                                favoritesOnly = libraryFavOnly,
+                                onBack = { navController.popBackStack() },
+                                onSearchChange = { viewModel.setLibrarySearchQuery(it) },
+                                onToggleFavoritesOnly = { viewModel.toggleLibraryFavoritesOnly() },
+                                onOpenDevice = { addr ->
+                                    viewModel.selectDevice(addr)
+                                    navController.navigate(ErdRoutes.CONNECTED)
+                                },
+                                onUpdateMetadata = { addr, alias, notes ->
+                                    viewModel.updateDeviceMetadata(addr, alias, notes)
+                                },
+                                onDeleteDevice = { viewModel.deleteDevice(it) }
+                            )
+                        }
 
-                            composable(ErdRoutes.LIBRARY) {
-                                DeviceLibraryScreen(
-                                    devices = devices,
-                                    capabilityRecords = capabilityRecords,
-                                    searchQuery = libraryQuery,
-                                    favoritesOnly = libraryFavOnly,
-                                    onBack = { navController.popBackStack() },
-                                    onSearchChange = { viewModel.setLibrarySearchQuery(it) },
-                                    onToggleFavoritesOnly = { viewModel.toggleLibraryFavoritesOnly() },
-                                    onOpenDevice = { addr ->
-                                        viewModel.selectDevice(addr)
-                                        navController.navigate(ErdRoutes.CONNECTED)
-                                    },
-                                    onUpdateMetadata = { addr, alias, notes ->
-                                        viewModel.updateDeviceMetadata(addr, alias, notes)
-                                    },
-                                    onDeleteDevice = { viewModel.deleteDevice(it) }
-                                )
-                            }
+                        composable(ErdRoutes.SETTINGS) {
+                            SettingsScreen(
+                                settings = settings,
+                                permissionSummary = remember(hasPermissions, currentRoute) {
+                                    viewModel.getPermissionSummary()
+                                },
+                                onOpenDiagnostics = { navController.navigate(ErdRoutes.DIAGNOSTICS) },
+                                onOpenLibrary = { navController.navigate(ErdRoutes.LIBRARY) },
+                                onOpenBattery = { navController.navigate(ErdRoutes.BATTERY) },
+                                onOpenAbout = { navController.navigate(ErdRoutes.ABOUT) },
+                                onSetLowBatteryThreshold = { viewModel.setLowBatteryThreshold(it) },
+                                onSetLowBatteryNotifs = { viewModel.setLowBatteryNotifications(it) },
+                                onSetAutoGattInspect = { viewModel.setAutoGattInspect(it) },
+                                onSetClassicScanDuration = { viewModel.setClassicScanDuration(it) },
+                                onSetShowUnsupported = { viewModel.setShowUnsupportedFeatures(it) },
+                                onSetHaptics = { viewModel.setHapticFeedback(it) },
+                                onRequestPermissions = requestAllPermissions,
+                                onClearBatteryHistory = { viewModel.clearBatteryHistory() },
+                                onClearDeviceHistory = { viewModel.clearDeviceHistory() }
+                            )
+                        }
 
-                            composable(ErdRoutes.SETTINGS) {
-                                SettingsScreen(
-                                    settings = settings,
-                                    permissionSummary = remember(hasPermissions, currentRoute) {
-                                        viewModel.getPermissionSummary()
-                                    },
-                                    onBack = { navigateTop(ErdRoutes.HOME) },
-                                    onSetLowBatteryThreshold = { viewModel.setLowBatteryThreshold(it) },
-                                    onSetLowBatteryNotifs = { viewModel.setLowBatteryNotifications(it) },
-                                    onSetAutoGattInspect = { viewModel.setAutoGattInspect(it) },
-                                    onSetClassicScanDuration = { viewModel.setClassicScanDuration(it) },
-                                    onSetShowUnsupported = { viewModel.setShowUnsupportedFeatures(it) },
-                                    onSetCompactHud = { viewModel.setCompactHudMode(it) },
-                                    onSetHaptics = { viewModel.setHapticFeedback(it) },
-                                    onRequestPermissions = requestAllPermissions,
-                                    onClearBatteryHistory = { viewModel.clearBatteryHistory() },
-                                    onClearDeviceHistory = { viewModel.clearDeviceHistory() }
-                                )
-                            }
-
-                            composable(ErdRoutes.ABOUT) {
-                                AboutScreen(
-                                    plugins = remember { viewModel.getLoadedPlugins() },
-                                    onBack = { navController.popBackStack() }
-                                )
-                            }
+                        composable(ErdRoutes.ABOUT) {
+                            AboutScreen(
+                                plugins = remember { viewModel.getLoadedPlugins() },
+                                onBack = { navController.popBackStack() }
+                            )
                         }
                     }
                 }

@@ -25,8 +25,9 @@ import androidx.compose.material.icons.rounded.Code
 import androidx.compose.material.icons.rounded.Description
 import androidx.compose.material.icons.rounded.ExpandLess
 import androidx.compose.material.icons.rounded.ExpandMore
+import androidx.compose.material.icons.rounded.Info
+import androidx.compose.material.icons.rounded.Memory
 import androidx.compose.material.icons.rounded.Radar
-import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -48,25 +49,24 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import com.example.bluetooth.BluetoothDeviceUiModel
 import com.example.bluetooth.DeviceClassifier
-import com.example.ui.components.CyberHudCard
-import com.example.ui.components.CyberSectionHeader
-import com.example.ui.components.CyberStatusChip
-import com.example.ui.components.EmptyCyberState
-import com.example.ui.components.NoticeHudBanner
-import com.example.ui.theme.CyberAmber
-import com.example.ui.theme.CyberCardSurface
-import com.example.ui.theme.CyberEmerald
-import com.example.ui.theme.CyberMagenta
-import com.example.ui.theme.CyberOutline
-import com.example.ui.theme.CyberTextMuted
-import com.example.ui.theme.CyberVoidBlack
-import com.example.ui.theme.ElectricPurple
-import com.example.ui.theme.NeonCyan
+import com.example.ui.components.CleanEmptyState
+import com.example.ui.components.CleanSectionHeader
+import com.example.ui.components.CleanStatusChip
+import com.example.ui.components.CleanSurfaceCard
+import com.example.ui.components.connectionLabel
+import com.example.ui.theme.AccentTeal
+import com.example.ui.theme.AccentTealText
+import com.example.ui.theme.MatteDivider
+import com.example.ui.theme.MatteSurface
+import com.example.ui.theme.MatteSurfaceElevated
+import com.example.ui.theme.StatusConnected
+import com.example.ui.theme.TextMuted
+import com.example.ui.theme.TextSecondary
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
-private val diagTimeFmt = SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US)
+private val diagTimeFmt = SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.US)
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -82,74 +82,74 @@ fun DiagnosticsScreen(
         modifier = Modifier
             .fillMaxSize()
             .testTag("diagnostics_screen"),
-        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
+        contentPadding = PaddingValues(horizontal = 20.dp, vertical = 14.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
         item {
             Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 IconButton(onClick = onBack, modifier = Modifier.testTag("diag_back_btn")) {
-                    Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back", tint = NeonCyan)
+                    Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back", tint = TextSecondary)
                 }
                 Spacer(modifier = Modifier.width(4.dp))
-                Text("BLUETOOTH INSPECTOR", style = MaterialTheme.typography.headlineMedium, color = MaterialTheme.colorScheme.onSurface)
+                Text(
+                    text = "Diagnostics",
+                    style = MaterialTheme.typography.headlineMedium,
+                    color = MaterialTheme.colorScheme.onBackground
+                )
             }
         }
 
         if (device == null) {
             item {
-                EmptyCyberState(
-                    icon = Icons.Rounded.Radar,
-                    title = "No Device To Inspect",
-                    description = "Choose a paired or discovered Bluetooth audio device first to inspect its profiles, GATT services, permissions, and export a diagnostic report.",
-                    accent = ElectricPurple
+                CleanEmptyState(
+                    icon = Icons.Rounded.Memory,
+                    title = "No Device Selected",
+                    description = "Select a paired or discovered Bluetooth audio device to inspect its profiles, GATT services, and export diagnostics."
                 )
             }
             return@LazyColumn
         }
 
-        // Core Device Spec Card
         item {
-            CyberHudCard(glowAccent = NeonCyan) {
-                Text("DEVICE TELEMETRY RECORD", style = MaterialTheme.typography.labelLarge, color = NeonCyan)
+            CleanSurfaceCard {
+                Text(
+                    text = device.displayName,
+                    style = MaterialTheme.typography.titleLarge,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
                 Spacer(modifier = Modifier.height(10.dp))
-                DiagRow("Device Name", device.displayName)
                 DiagRow("Brand", device.brand)
                 DiagRow("Category", device.category.label)
-                DiagRow("BT Address", if (device.isAddressMasked) "Restricted by OS" else device.address)
-                DiagRow("Connection", device.connectionStatus.label)
-                DiagRow("Paired State", if (device.isPaired) "Bonded / Paired" else "Unpaired")
+                DiagRow("Address", if (device.isAddressMasked) "Hidden by Android" else device.address)
+                DiagRow("Status", connectionLabel(device.connectionStatus))
                 DiagRow("Transport", device.transportType.label)
-                DiagRow("Major Class", DeviceClassifier.describeMajorDeviceClass(device.majorDeviceClass))
-                DiagRow("Device Class", DeviceClassifier.describeDeviceClass(device.deviceClass))
-                DiagRow("RSSI Signal", device.rssi?.let { "$it dBm" } ?: "N/A")
-                DiagRow("Profiles", device.audioProfiles.ifEmpty { listOf("None exposed") }.joinToString(", "))
-                DiagRow("Battery", device.battery.levelPct?.let { "$it% (${device.battery.source})" } ?: "N/A")
-                if (device.manufacturerCompanyIds.isNotEmpty()) {
-                    DiagRow("BLE Mfg IDs", device.manufacturerCompanyIds.joinToString { "0x%04X".format(it) })
-                }
+                DiagRow("Class", DeviceClassifier.describeDeviceClass(device.deviceClass))
+                DiagRow("RSSI", device.rssi?.let { "$it dBm" } ?: "—")
+                DiagRow("Profiles", device.audioProfiles.ifEmpty { listOf("Standard BT") }.joinToString(", "))
+                DiagRow("Battery", device.battery.levelPct?.let { "$it% (${device.battery.source})" } ?: "Not reported")
             }
         }
 
-        // Actions: Inspect & Export
         item {
-            CyberHudCard(glowAccent = ElectricPurple) {
+            CleanSurfaceCard {
                 Button(
                     onClick = { onRunGattInspection(device.address) },
                     enabled = !isInspectingGatt,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(50.dp)
+                        .height(48.dp)
                         .testTag("run_gatt_inspection_btn"),
-                    colors = ButtonDefaults.buttonColors(containerColor = NeonCyan, contentColor = CyberVoidBlack)
+                    colors = ButtonDefaults.buttonColors(containerColor = AccentTeal, contentColor = AccentTealText),
+                    shape = RoundedCornerShape(12.dp)
                 ) {
                     if (isInspectingGatt) {
-                        CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp, color = CyberVoidBlack)
+                        CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp, color = AccentTealText)
                         Spacer(modifier = Modifier.width(8.dp))
-                        Text("INSPECTING GATT SERVICES...", style = MaterialTheme.typography.labelLarge)
+                        Text("Inspecting GATT...", style = MaterialTheme.typography.labelLarge)
                     } else {
-                        Icon(Icons.Rounded.Radar, contentDescription = null, modifier = Modifier.size(20.dp))
+                        Icon(Icons.Rounded.Radar, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(modifier = Modifier.width(8.dp))
-                        Text("RUN READ-ONLY GATT INSPECTION", style = MaterialTheme.typography.labelLarge)
+                        Text("Run Read-Only GATT Inspection", style = MaterialTheme.typography.labelLarge)
                     }
                 }
                 Spacer(modifier = Modifier.height(10.dp))
@@ -161,68 +161,107 @@ fun DiagnosticsScreen(
                         onClick = { onExportTxt(device) },
                         modifier = Modifier
                             .weight(1f)
+                            .height(48.dp)
                             .testTag("export_diag_txt_btn"),
-                        border = BorderStroke(1.dp, CyberEmerald.copy(alpha = 0.6f))
+                        shape = RoundedCornerShape(12.dp),
+                        border = BorderStroke(1.dp, MatteDivider)
                     ) {
-                        Icon(Icons.Rounded.Description, contentDescription = null, modifier = Modifier.size(16.dp), tint = CyberEmerald)
+                        Icon(Icons.Rounded.Description, contentDescription = null, modifier = Modifier.size(16.dp), tint = TextSecondary)
                         Spacer(modifier = Modifier.width(6.dp))
-                        Text("EXPORT TXT", style = MaterialTheme.typography.labelSmall, color = CyberEmerald)
+                        Text("Export TXT", style = MaterialTheme.typography.labelMedium, color = TextSecondary)
                     }
                     OutlinedButton(
                         onClick = { onExportJson(device) },
                         modifier = Modifier
                             .weight(1f)
+                            .height(48.dp)
                             .testTag("export_diag_json_btn"),
-                        border = BorderStroke(1.dp, ElectricPurple.copy(alpha = 0.7f))
+                        shape = RoundedCornerShape(12.dp),
+                        border = BorderStroke(1.dp, MatteDivider)
                     ) {
-                        Icon(Icons.Rounded.Code, contentDescription = null, modifier = Modifier.size(16.dp), tint = ElectricPurple)
+                        Icon(Icons.Rounded.Code, contentDescription = null, modifier = Modifier.size(16.dp), tint = TextSecondary)
                         Spacer(modifier = Modifier.width(6.dp))
-                        Text("EXPORT JSON", style = MaterialTheme.typography.labelSmall, color = ElectricPurple)
+                        Text("Export JSON", style = MaterialTheme.typography.labelMedium, color = TextSecondary)
                     }
                 }
             }
         }
 
-        // Safety Notice
-        item {
-            NoticeHudBanner(
-                title = "Read-Only Safety Protocol",
-                message = "GATT inspection only reads standard Bluetooth SIG characteristics (Battery 0x2A19 and Device Info 0x180A). ERD Control never transmits arbitrary writes or unknown vendor commands.",
-                accent = CyberEmerald
-            )
-        }
-
-        // GATT Results
+        // Polite collapsible BLE GATT status card (never a scary raw timeout banner)
         val gatt = device.gattReport
-        if (gatt == null) {
+        if (gatt != null && gatt.errorMessage != null) {
             item {
-                EmptyCyberState(
-                    icon = Icons.Rounded.Share,
-                    title = "No GATT Snapshot Yet",
-                    description = "Tap 'Run Read-Only GATT Inspection' above to enumerate exposed services, characteristics, permissions, notify support, and Battery Service (0x180F).",
-                    accent = NeonCyan
-                )
-            }
-        } else {
-            item {
-                CyberSectionHeader(
-                    title = "GATT Services (${gatt.services.size})",
-                    subtitle = "${gatt.status} • ${diagTimeFmt.format(Date(gatt.inspectedAt))}",
-                    accent = if (gatt.status == "SUCCESS") CyberEmerald else CyberAmber
-                )
-            }
-            gatt.errorMessage?.let { err ->
-                item {
-                    NoticeHudBanner(title = "Inspection Note", message = err, accent = CyberAmber)
-                }
-            }
-            items(gatt.services, key = { it.uuid }) { svc ->
-                var expanded by remember(svc.uuid) { mutableStateOf(true) }
+                var expanded by remember(gatt.inspectedAt) { mutableStateOf(false) }
                 Surface(
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(14.dp),
-                    color = CyberCardSurface,
-                    border = BorderStroke(1.dp, CyberOutline)
+                    color = MatteSurfaceElevated,
+                    border = BorderStroke(1.dp, MatteDivider)
+                ) {
+                    Column(modifier = Modifier.fillMaxWidth()) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable { expanded = !expanded }
+                                .padding(14.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(Icons.Rounded.Info, contentDescription = null, tint = TextSecondary, modifier = Modifier.size(18.dp))
+                            Spacer(modifier = Modifier.width(10.dp))
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = "BLE GATT Not Available",
+                                    style = MaterialTheme.typography.titleSmall,
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                                Text(
+                                    text = "Tap for details · Software Audio Processing remains active",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = TextSecondary
+                                )
+                            }
+                            Icon(
+                                imageVector = if (expanded) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
+                                contentDescription = if (expanded) "Collapse" else "Expand",
+                                tint = TextMuted
+                            )
+                        }
+                        AnimatedVisibility(visible = expanded) {
+                            Column(modifier = Modifier.padding(start = 14.dp, end = 14.dp, bottom = 14.dp)) {
+                                HorizontalDivider(color = MatteDivider)
+                                Spacer(modifier = Modifier.height(10.dp))
+                                Text(
+                                    text = gatt.errorMessage,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = TextSecondary
+                                )
+                                Spacer(modifier = Modifier.height(6.dp))
+                                Text(
+                                    text = "Status: ${gatt.status} · Checked ${diagTimeFmt.format(Date(gatt.inspectedAt))}",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = TextMuted
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        if (gatt != null && gatt.services.isNotEmpty()) {
+            item {
+                CleanSectionHeader(
+                    title = "GATT Services (${gatt.services.size})",
+                    subtitle = "Read-only inspection · ${diagTimeFmt.format(Date(gatt.inspectedAt))}"
+                )
+            }
+            items(gatt.services, key = { it.uuid }) { svc ->
+                var expanded by remember(svc.uuid) { mutableStateOf(false) }
+                Surface(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(14.dp),
+                    color = MatteSurface,
+                    border = BorderStroke(1.dp, MatteDivider)
                 ) {
                     Column(modifier = Modifier.fillMaxWidth()) {
                         Row(
@@ -233,39 +272,39 @@ fun DiagnosticsScreen(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Column(modifier = Modifier.weight(1f)) {
-                                Text(svc.name, style = MaterialTheme.typography.titleMedium, color = NeonCyan)
-                                Text(svc.uuid, style = MaterialTheme.typography.labelSmall, color = CyberTextMuted)
+                                Text(svc.name, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurface)
+                                Text(svc.uuid, style = MaterialTheme.typography.labelSmall, color = TextMuted)
                             }
-                            CyberStatusChip("${svc.characteristics.size} CHARS", ElectricPurple)
+                            CleanStatusChip("${svc.characteristics.size}", TextSecondary)
                             Spacer(modifier = Modifier.width(6.dp))
                             Icon(
                                 imageVector = if (expanded) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
                                 contentDescription = if (expanded) "Collapse" else "Expand",
-                                tint = NeonCyan
+                                tint = TextMuted
                             )
                         }
                         AnimatedVisibility(visible = expanded) {
                             Column(modifier = Modifier.padding(start = 14.dp, end = 14.dp, bottom = 14.dp)) {
                                 svc.characteristics.forEach { ch ->
-                                    HorizontalDivider(color = CyberOutline.copy(alpha = 0.6f), modifier = Modifier.padding(vertical = 8.dp))
-                                    Text(ch.name, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface)
-                                    Text(ch.uuid, style = MaterialTheme.typography.labelSmall, color = CyberTextMuted)
+                                    HorizontalDivider(color = MatteDivider, modifier = Modifier.padding(vertical = 8.dp))
+                                    Text(ch.name, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurface)
+                                    Text(ch.uuid, style = MaterialTheme.typography.labelSmall, color = TextMuted)
                                     Spacer(modifier = Modifier.height(6.dp))
                                     FlowRow(
                                         horizontalArrangement = Arrangement.spacedBy(6.dp),
                                         verticalArrangement = Arrangement.spacedBy(6.dp)
                                     ) {
-                                        if (ch.canRead) CyberStatusChip("READ", CyberEmerald)
-                                        if (ch.canWrite) CyberStatusChip("WRITE", CyberAmber)
-                                        if (ch.canNotify) CyberStatusChip("NOTIFY", NeonCyan)
-                                        if (ch.canIndicate) CyberStatusChip("INDICATE", CyberMagenta)
+                                        if (ch.canRead) CleanStatusChip("READ", StatusConnected)
+                                        if (ch.canWrite) CleanStatusChip("WRITE", TextSecondary)
+                                        if (ch.canNotify) CleanStatusChip("NOTIFY", AccentTeal)
+                                        if (ch.canIndicate) CleanStatusChip("INDICATE", AccentTeal)
                                     }
                                     ch.valueText?.let { value ->
                                         Spacer(modifier = Modifier.height(6.dp))
                                         Text(
-                                            text = "Read Value: $value",
-                                            style = MaterialTheme.typography.labelMedium,
-                                            color = CyberEmerald
+                                            text = "Value: $value",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = AccentTeal
                                         )
                                     }
                                 }
@@ -276,7 +315,7 @@ fun DiagnosticsScreen(
             }
         }
 
-        item { Spacer(modifier = Modifier.height(12.dp)) }
+        item { Spacer(modifier = Modifier.height(8.dp)) }
     }
 }
 
@@ -288,7 +327,7 @@ private fun DiagRow(label: String, value: String) {
             .padding(vertical = 4.dp),
         horizontalArrangement = Arrangement.SpaceBetween
     ) {
-        Text(label, style = MaterialTheme.typography.bodySmall, color = CyberTextMuted)
+        Text(label, style = MaterialTheme.typography.bodySmall, color = TextSecondary)
         Spacer(modifier = Modifier.width(12.dp))
         Text(value, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurface)
     }

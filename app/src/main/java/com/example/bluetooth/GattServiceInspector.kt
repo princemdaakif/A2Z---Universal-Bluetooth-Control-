@@ -317,7 +317,7 @@ class GattServiceInspector(private val context: Context) {
                 inspectedAt = System.currentTimeMillis(),
                 status = "TIMEOUT",
                 services = capturedServices,
-                errorMessage = "GATT inspection timed out after 14s. Ensure the device is awake and supports BLE GATT."
+                errorMessage = "This device did not respond to BLE GATT inspection. Classic BR/EDR headsets commonly skip GATT services—standard audio and Software Audio Processing remain available."
             )
         }
     }
