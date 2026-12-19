@@ -67,23 +67,26 @@ def build_download_block(
 ) -> str:
     if not repo:
         return (
-            "1. Connect this project to a GitHub repository and push to `main`.\n"
-            "2. Open the **Actions** tab to download the latest automated Debug/Release APK artifact.\n"
-            "3. Publish a GitHub Release tagged `v1.0.0` (or higher) to attach `ERD-CONTROL-vX.Y.Z.apk` directly under **Releases**.\n"
+            "- **Latest Release Download:** [Download latest ERD CONTROL release](../../releases/latest) *(scroll to **Assets** for `ERD-CONTROL-vX.Y.Z.apk` or `ERD-CONTROL-vX.Y.Z-unsigned.apk`)*\n"
+            "- **CI Build Artifacts:** [Open Android CI Build workflow](../../actions/workflows/android-build.yml)\n"
             "\n"
-            "_Direct repository download links are injected automatically by GitHub Actions once the repository is pushed._"
+            "1. Push a semantic version tag (e.g., `v1.0.0`) or publish a GitHub Release to trigger `.github/workflows/android-release.yml` automatically.\n"
+            "2. To attach an APK to an already-published release that has no asset, open **Actions → Android APK Release → Run workflow**, enter the existing tag (e.g., `v1.0.0`), and run it.\n"
+            "3. Configure all four signing secrets in **Settings → Secrets and variables → Actions** to publish **signed** release APKs; otherwise an explicitly labeled `-unsigned.apk` is attached.\n"
+            "\n"
+            "_GitHub Actions automatically upgrades these links to full `https://github.com/<owner>/<repo>/releases/...` URLs on push and release._"
         )
 
     releases_url = f"https://github.com/{repo}/releases/latest"
     actions_url = f"https://github.com/{repo}/actions/workflows/android-build.yml"
     lines = [
-        f"- **Latest Release Page:** [{releases_url}]({releases_url})",
+        f"- **Latest Release Download:** [{releases_url}]({releases_url})",
         f"- **Latest CI Build Artifacts:** [{actions_url}]({actions_url})",
     ]
     if release_tag and apk_name:
         asset_url = f"https://github.com/{repo}/releases/download/{release_tag}/{apk_name}"
         sign_badge = "Signed Release" if signed else "Unsigned Release (signing secrets not configured)"
-        lines.append(f"- **Direct APK ({release_tag} — {sign_badge}):** [{apk_name}]({asset_url})")
+        lines.append(f"- **Direct APK Download ({release_tag} — {sign_badge}):** [{apk_name}]({asset_url})")
     else:
         lines.append(f"- **Configured Base Version:** `v{version_name}`")
     return "\n".join(lines)
