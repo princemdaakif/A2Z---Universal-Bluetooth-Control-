@@ -18,7 +18,7 @@ object DiagnosticReportExporter {
     fun buildTextReport(report: DiagnosticReport): String = buildString {
         val d = report.device
         appendLine("==============================================")
-        appendLine("   ERD CONTROL — BLUETOOTH DIAGNOSTIC REPORT")
+        appendLine(" A2Z AUDIO BY AAKIF — BLUETOOTH DIAGNOSTIC REPORT")
         appendLine("==============================================")
         appendLine("Generated     : ${dateFmt.format(Date(report.generatedAt))}")
         appendLine("App Version   : ${report.appVersion}")
@@ -156,7 +156,7 @@ object DiagnosticReportExporter {
                 .take(28)
                 .ifBlank { "bt_device" }
             val ext = if (asJson) "json" else "txt"
-            val file = File(reportsDir, "erd_diagnostic_${safeName}.$ext")
+            val file = File(reportsDir, "a2z_audio_diagnostic_${safeName}.$ext")
             val content = if (asJson) buildJsonReport(report) else buildTextReport(report)
             file.writeText(content)
 
@@ -169,7 +169,7 @@ object DiagnosticReportExporter {
             val intent = Intent(Intent.ACTION_SEND).apply {
                 type = mimeType
                 putExtra(Intent.EXTRA_STREAM, uri)
-                putExtra(Intent.EXTRA_SUBJECT, "ERD Control Diagnostic Report - ${report.device.displayName}")
+                putExtra(Intent.EXTRA_SUBJECT, "A2Z Audio by Aakif Diagnostic Report - ${report.device.displayName}")
                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
             }
             val chooser = Intent.createChooser(intent, "Export Diagnostic Report").apply {

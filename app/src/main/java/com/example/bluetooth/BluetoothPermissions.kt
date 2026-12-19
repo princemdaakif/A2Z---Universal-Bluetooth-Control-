@@ -46,6 +46,9 @@ object BluetoothPermissions {
         }
     }
 
+    fun hasRecordAudioPermission(context: Context): Boolean =
+        isGranted(context, Manifest.permission.RECORD_AUDIO)
+
     fun permissionSummary(context: Context): Map<String, Boolean> {
         return buildMap {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
@@ -58,6 +61,7 @@ object BluetoothPermissions {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                 put("POST_NOTIFICATIONS", isGranted(context, Manifest.permission.POST_NOTIFICATIONS))
             }
+            put("RECORD_AUDIO (ENC)", isGranted(context, Manifest.permission.RECORD_AUDIO))
         }
     }
 

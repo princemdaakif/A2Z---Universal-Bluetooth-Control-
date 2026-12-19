@@ -213,8 +213,23 @@ enum class NoiseControlMode(val label: String, val shortLabel: String, val descr
 
 enum class NoiseControlEngineType(val label: String) {
     HARDWARE_ANC("Hardware ANC"),
-    SOFTWARE_DSP("Software Audio Processing")
+    SOFTWARE_DSP("Software Filter (Universal)")
 }
+
+data class AudioAncCheckReport(
+    val checkedAt: Long = System.currentTimeMillis(),
+    val deviceName: String,
+    val hardwareAncFound: Boolean,
+    val hardwareAncDetail: String,
+    val hardwareEncFound: Boolean,
+    val micNoiseSuppressorReady: Boolean,
+    val micAecReady: Boolean,
+    val micAgcReady: Boolean,
+    val recordAudioPermissionGranted: Boolean,
+    val caseBatteryReported: Boolean,
+    val individualBatteryReported: Boolean,
+    val summary: String
+)
 
 data class EqState(
     val isSupported: Boolean = false,
@@ -229,6 +244,7 @@ data class EqState(
     val noiseEngine: NoiseControlEngineType = NoiseControlEngineType.SOFTWARE_DSP,
     val hardwareAncAvailable: Boolean = false,
     val hardwareAncDetail: String? = null,
+    val hardwareAncLastResult: String? = null,
     val volumeBoostSupported: Boolean = false,
     val volumeBoostEnabled: Boolean = false,
     val volumeBoostGainMb: Int = 0,
@@ -236,9 +252,14 @@ data class EqState(
     val lowLatencyEnabled: Boolean = false,
     val micNoiseSuppressionAvailable: Boolean = false,
     val micEchoCancelAvailable: Boolean = false,
+    val micAgcAvailable: Boolean = false,
     val micNoiseSuppressionEnabled: Boolean = false,
+    val encSessionActive: Boolean = false,
+    val hasRecordAudioPermission: Boolean = false,
     val dynamicsProcessingAvailable: Boolean = false,
     val lrBalance: Float = 0f,
+    val isCheckingAnc: Boolean = false,
+    val lastAudioCheck: AudioAncCheckReport? = null,
     val statusMessage: String? = null
 )
 

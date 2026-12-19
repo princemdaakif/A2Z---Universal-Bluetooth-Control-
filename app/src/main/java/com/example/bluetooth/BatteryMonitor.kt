@@ -65,7 +65,8 @@ class BatteryMonitor(private val context: Context) {
 
         try {
             val notification = NotificationCompat.Builder(context, CHANNEL_ID)
-                .setSmallIcon(R.mipmap.ic_launcher)
+                .setSmallIcon(R.drawable.ic_stat_a2z)
+                .setSubText(context.getString(R.string.app_launcher_label))
                 .setContentTitle("Low Battery: $deviceName")
                 .setContentText("Reported battery level is $batteryPct% (threshold $thresholdPct%).")
                 .setPriority(NotificationCompat.PRIORITY_DEFAULT)

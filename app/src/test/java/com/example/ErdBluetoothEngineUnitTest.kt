@@ -234,7 +234,7 @@ class ErdBluetoothEngineUnitTest {
             bluetoothEnabled = true
         )
         val txt = DiagnosticReportExporter.buildTextReport(report)
-        assertTrue(txt.contains("ERD CONTROL"))
+        assertTrue(txt.contains("A2Z AUDIO BY AAKIF"))
         assertTrue(txt.contains("Battery       : N/A"))
     }
 }

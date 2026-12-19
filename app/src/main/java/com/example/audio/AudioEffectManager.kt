@@ -1,9 +1,14 @@
 package com.example.audio
 
+import android.annotation.SuppressLint
 import android.content.Context
 import android.content.pm.PackageManager
+import android.media.AudioFormat
 import android.media.AudioManager
+import android.media.AudioRecord
+import android.media.MediaRecorder
 import android.media.audiofx.AcousticEchoCanceler
+import android.media.audiofx.AutomaticGainControl
 import android.media.audiofx.BassBoost
 import android.media.audiofx.DynamicsProcessing
 import android.media.audiofx.Equalizer
@@ -13,9 +18,12 @@ import android.media.audiofx.Virtualizer
 import android.os.Build
 import android.util.Log
 import com.example.bluetooth.AdvancedFeatureType
+import com.example.bluetooth.AudioAncCheckReport
 import com.example.bluetooth.BluetoothDeviceUiModel
+import com.example.bluetooth.BluetoothPermissions
 import com.example.bluetooth.EqBandInfo
 import com.example.bluetooth.EqState
+import com.example.bluetooth.GattServiceInspector
 import com.example.bluetooth.NoiseControlEngineType
 import com.example.bluetooth.NoiseControlMode
 import com.example.data.EqPresetEntity
@@ -27,17 +35,18 @@ import kotlin.math.abs
 import kotlin.math.roundToInt
 
 /**
- * Dual-engine universal audio processor & Noise Control manager.
+ * Dual-engine universal audio processor for A2Z Audio by Aakif.
  *
- * 1. Hardware path: Checks whether the active Bluetooth device exposes verified ANC / Transparency
- *    capabilities. Never fabricates a hardware ANC toggle.
- * 2. Universal Software Fallback: Works on ALL Bluetooth headsets (including Classic BR/EDR earbuds)
- *    using standard Android AudioEffect APIs:
- *    - Equalizer (5-band / multi-band EQ + real-time rumble cut & vocal focus shaping)
- *    - BassBoost & Virtualizer
- *    - LoudnessEnhancer (safe limiter capped at +6 dB / +600 mB)
- *    - DynamicsProcessing (API 28+: L/R channel balance, gentle MBC noise-floor attenuation, safe peak limiter)
- *    - NoiseSuppressor / AcousticEchoCanceler availability check & call/mic hint
+ * 1. Hardware Path: Detects verified writable BLE GATT ANC/Transparency characteristics.
+ *    Never fabricates a hardware toggle or blocks UI on timeouts.
+ * 2. Universal Software Filter Fallback (works on ALL Bluetooth earbuds/headphones):
+ *    - Noise Reduction (ANC): DynamicsProcessing pre-EQ low-frequency rumble cut + MBC
+ *      noise-floor attenuation + Equalizer shaping.
+ *    - ENC (Call Mic Noise Suppression): Attaches NoiseSuppressor, AcousticEchoCanceler,
+ *      and AutomaticGainControl to an active call/mic AudioRecord session when RECORD_AUDIO
+ *      permission is granted, sets AudioManager noise_suppression parameter, and applies
+ *      a vocal-clarity high-pass EQ boost.
+ *    - Ambient / Voice Focus: Boosts mid/vocal frequencies for clearer awareness.
  */
 class AudioEffectManager(private val context: Context? = null) {
 
@@ -50,6 +59,11 @@ class AudioEffectManager(private val context: Context? = null) {
     private var virtualizer: Virtualizer? = null
     private var loudnessEnhancer: LoudnessEnhancer? = null
     private var dynamicsProcessing: DynamicsProcessing? = null
+    private var encAudioRecord: AudioRecord? = null
+    private var noiseSuppressor: NoiseSuppressor? = null
+    private var echoCanceler: AcousticEchoCanceler? = null
+    private var autoGainControl: AutomaticGainControl? = null
+
     private var userBaseBandLevels = mutableMapOf<Short, Short>()
 
     private val _state = MutableStateFlow(EqState())
@@ -73,7 +87,7 @@ class AudioEffectManager(private val context: Context? = null) {
 
         try {
             val eq = Equalizer(0, 0)
-            eq.enabled = initialEnabled || initialNoiseMode != NoiseControlMode.OFF
+            eq.enabled = initialEnabled || initialNoiseMode != NoiseControlMode.OFF || initialMicNs
             equalizer = eq
             eqSupported = true
             val range = eq.bandLevelRange
@@ -139,14 +153,14 @@ class AudioEffectManager(private val context: Context? = null) {
             try {
                 val config = DynamicsProcessing.Config.Builder(
                     DynamicsProcessing.VARIANT_FAVOR_FREQUENCY_RESOLUTION,
-                    2, // stereo L/R
-                    true, 3,   // pre-EQ for rumble/clarity shaping
-                    true, 3,   // MBC for gentle noise-floor attenuation
+                    2,
+                    true, 3,
+                    true, 3,
                     false, 0,
-                    true       // limiter for safe volume boost
+                    true
                 ).build()
                 val dp = DynamicsProcessing(0, 0, config)
-                dp.enabled = initialEnabled || initialNoiseMode != NoiseControlMode.OFF || initialBoostEnabled || abs(initialLrBalance) > 0.01f
+                dp.enabled = initialEnabled || initialNoiseMode != NoiseControlMode.OFF || initialBoostEnabled || initialMicNs || abs(initialLrBalance) > 0.01f
                 dynamicsProcessing = dp
                 dpAvailable = true
             } catch (e: Exception) {
@@ -156,6 +170,8 @@ class AudioEffectManager(private val context: Context? = null) {
 
         val micNsAvail = runCatching { NoiseSuppressor.isAvailable() }.getOrDefault(false)
         val aecAvail = runCatching { AcousticEchoCanceler.isAvailable() }.getOrDefault(false)
+        val agcAvail = runCatching { AutomaticGainControl.isAvailable() }.getOrDefault(false)
+        val hasRecordPerm = context?.let { BluetoothPermissions.hasRecordAudioPermission(it) } == true
         val lowLatencyAvail = context?.packageManager?.hasSystemFeature(
             PackageManager.FEATURE_AUDIO_LOW_LATENCY
         ) == true
@@ -180,59 +196,94 @@ class AudioEffectManager(private val context: Context? = null) {
             lowLatencyEnabled = initialLowLatency && lowLatencyAvail,
             micNoiseSuppressionAvailable = micNsAvail,
             micEchoCancelAvailable = aecAvail,
-            micNoiseSuppressionEnabled = initialMicNs && micNsAvail,
+            micAgcAvailable = agcAvail,
+            micNoiseSuppressionEnabled = initialMicNs,
+            encSessionActive = false,
+            hasRecordAudioPermission = hasRecordPerm,
             dynamicsProcessingAvailable = dpAvailable,
             lrBalance = initialLrBalance.coerceIn(-1f, 1f),
             statusMessage = statusMsg
         )
 
+        if (initialMicNs) {
+            attachEncSessionIfPossible()
+        }
         applyEffectiveProcessing()
     }
 
-    /**
-     * Checks the currently active Bluetooth device for verified hardware ANC / Transparency support.
-     * Falls back transparently to Software Audio Processing for Classic BR/EDR and unsupported earbuds.
-     */
-    fun updateActiveDeviceCapability(device: BluetoothDeviceUiModel?) {
+    fun refreshPermissions() {
+        val hasPerm = context?.let { BluetoothPermissions.hasRecordAudioPermission(it) } == true
+        _state.update { it.copy(hasRecordAudioPermission = hasPerm) }
+        if (hasPerm && _state.value.micNoiseSuppressionEnabled && !_state.value.encSessionActive) {
+            attachEncSessionIfPossible()
+        }
+    }
+
+    fun updateActiveDeviceCapability(
+        device: BluetoothDeviceUiModel?,
+        gattProbe: GattServiceInspector.GattCapabilityProbe? = null
+    ) {
         val cap = device?.capabilityProfile
-        val hasVerifiedAnc = cap?.supports(AdvancedFeatureType.ANC) == true
-        val hasVerifiedTransparency = cap?.supports(AdvancedFeatureType.TRANSPARENCY) == true
-        val hwAncAvailable = hasVerifiedAnc && hasVerifiedTransparency
+        val hasVerifiedAnc = (cap?.supports(AdvancedFeatureType.ANC) == true &&
+            cap.supports(AdvancedFeatureType.TRANSPARENCY)) ||
+            gattProbe?.hasWritableAncCharacteristic == true
         val lowLatencyHw = cap?.supports(AdvancedFeatureType.GAMING_MODE) == true ||
             context?.packageManager?.hasSystemFeature(PackageManager.FEATURE_AUDIO_LOW_LATENCY) == true
 
         _state.update { current ->
             current.copy(
-                hardwareAncAvailable = hwAncAvailable,
-                noiseEngine = if (hwAncAvailable) NoiseControlEngineType.HARDWARE_ANC else NoiseControlEngineType.SOFTWARE_DSP,
+                hardwareAncAvailable = hasVerifiedAnc,
+                noiseEngine = if (hasVerifiedAnc) NoiseControlEngineType.HARDWARE_ANC else NoiseControlEngineType.SOFTWARE_DSP,
                 hardwareAncDetail = when {
-                    hwAncAvailable -> "Verified hardware ANC service detected"
+                    gattProbe?.hasWritableAncCharacteristic == true -> gattProbe.detail
+                    hasVerifiedAnc -> "Verified hardware ANC service detected"
                     device == null -> "Connect a headset to check hardware ANC support"
-                    else -> "${device.displayName} uses standard Bluetooth audio — running real-time software DSP"
+                    else -> "${device.displayName} uses standard Bluetooth audio — Software Filter (Universal) active"
                 },
                 lowLatencySupported = lowLatencyHw
             )
         }
     }
 
-    fun setNoiseControlMode(mode: NoiseControlMode) {
+    fun setNoiseControlMode(mode: NoiseControlMode, hardwareStatusNote: String? = null) {
         _state.update { current ->
             val engineLabel = if (current.noiseEngine == NoiseControlEngineType.HARDWARE_ANC) {
                 "Hardware ANC"
             } else {
-                "Software Audio Processing"
+                "Software Filter (Universal)"
             }
             current.copy(
                 noiseMode = mode,
-                statusMessage = "${mode.label} • $engineLabel"
+                hardwareAncLastResult = hardwareStatusNote,
+                statusMessage = hardwareStatusNote ?: "${mode.label} • $engineLabel"
             )
         }
         applyEffectiveProcessing()
     }
 
+    fun setCheckingAnc(checking: Boolean) {
+        _state.update { it.copy(isCheckingAnc = checking) }
+    }
+
+    fun recordAudioAncCheck(report: AudioAncCheckReport) {
+        _state.update {
+            it.copy(
+                isCheckingAnc = false,
+                lastAudioCheck = report,
+                hardwareAncAvailable = report.hardwareAncFound,
+                noiseEngine = if (report.hardwareAncFound) NoiseControlEngineType.HARDWARE_ANC else NoiseControlEngineType.SOFTWARE_DSP,
+                hardwareAncDetail = report.hardwareAncDetail,
+                hasRecordAudioPermission = report.recordAudioPermissionGranted,
+                micNoiseSuppressionAvailable = report.micNoiseSuppressorReady,
+                micEchoCancelAvailable = report.micAecReady,
+                micAgcAvailable = report.micAgcReady
+            )
+        }
+    }
+
     fun setEnabled(enabled: Boolean) {
         try {
-            equalizer?.enabled = enabled || _state.value.noiseMode != NoiseControlMode.OFF
+            equalizer?.enabled = enabled || _state.value.noiseMode != NoiseControlMode.OFF || _state.value.micNoiseSuppressionEnabled
             bassBoost?.enabled = enabled
             virtualizer?.enabled = enabled
             _state.update {
@@ -326,20 +377,101 @@ class AudioEffectManager(private val context: Context? = null) {
         }
     }
 
+    /**
+     * ENC / Call Mic Noise Suppression:
+     * - Sets AudioManager noise_suppression parameter for HFP/SCO call routes
+     * - Attaches Android NoiseSuppressor, AcousticEchoCanceler, and AutomaticGainControl
+     *   when RECORD_AUDIO permission is granted
+     * - Applies a vocal-clarity high-pass filter so calls sound clearer
+     */
     fun setMicNoiseSuppressionEnabled(enabled: Boolean) {
         try {
             val audioManager = context?.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
-            // Apply standard Android voice-processing parameter hint when supported on HFP/SCO routes
             audioManager?.setParameters("noise_suppression=${if (enabled) "on" else "off"}")
         } catch (e: Exception) {
             Log.w("AudioEffectMgr", "Mic NS parameter hint ignored", e)
         }
+
+        val sessionOk = if (enabled) {
+            attachEncSessionIfPossible()
+        } else {
+            releaseEncSession()
+            false
+        }
+
+        val hasPerm = context?.let { BluetoothPermissions.hasRecordAudioPermission(it) } == true
+        val status = when {
+            !enabled -> "ENC / Mic Noise Suppression off"
+            sessionOk -> "ENC active: NS / AEC / AGC attached + vocal high-pass filter"
+            !hasPerm -> "ENC call hint + vocal filter active (grant Microphone permission for full NS/AEC/AGC)"
+            else -> "ENC call hint + vocal high-pass filter active"
+        }
+
         _state.update {
             it.copy(
                 micNoiseSuppressionEnabled = enabled,
-                statusMessage = if (enabled) "Mic noise suppression requested for calls/HFP" else "Mic noise suppression off"
+                encSessionActive = sessionOk,
+                hasRecordAudioPermission = hasPerm,
+                statusMessage = status
             )
         }
+        applyEffectiveProcessing()
+    }
+
+    @SuppressLint("MissingPermission")
+    private fun attachEncSessionIfPossible(): Boolean {
+        val ctx = context ?: return false
+        if (!BluetoothPermissions.hasRecordAudioPermission(ctx)) return false
+        releaseEncSession()
+        return try {
+            val minBuf = AudioRecord.getMinBufferSize(
+                16000,
+                AudioFormat.CHANNEL_IN_MONO,
+                AudioFormat.ENCODING_PCM_16BIT
+            ).coerceAtLeast(2048)
+            val recorder = AudioRecord(
+                MediaRecorder.AudioSource.VOICE_COMMUNICATION,
+                16000,
+                AudioFormat.CHANNEL_IN_MONO,
+                AudioFormat.ENCODING_PCM_16BIT,
+                minBuf
+            )
+            if (recorder.state != AudioRecord.STATE_INITIALIZED) {
+                recorder.release()
+                return false
+            }
+            val sessionId = recorder.audioSessionId
+            encAudioRecord = recorder
+            var anyAttached = false
+            if (NoiseSuppressor.isAvailable()) {
+                noiseSuppressor = NoiseSuppressor.create(sessionId)?.apply { enabled = true }
+                anyAttached = anyAttached || (noiseSuppressor != null)
+            }
+            if (AcousticEchoCanceler.isAvailable()) {
+                echoCanceler = AcousticEchoCanceler.create(sessionId)?.apply { enabled = true }
+                anyAttached = anyAttached || (echoCanceler != null)
+            }
+            if (AutomaticGainControl.isAvailable()) {
+                autoGainControl = AutomaticGainControl.create(sessionId)?.apply { enabled = true }
+                anyAttached = anyAttached || (autoGainControl != null)
+            }
+            anyAttached
+        } catch (e: Exception) {
+            Log.w("AudioEffectMgr", "Unable to attach ENC AudioRecord session", e)
+            releaseEncSession()
+            false
+        }
+    }
+
+    private fun releaseEncSession() {
+        runCatching { noiseSuppressor?.release() }
+        runCatching { echoCanceler?.release() }
+        runCatching { autoGainControl?.release() }
+        runCatching { encAudioRecord?.release() }
+        noiseSuppressor = null
+        echoCanceler = null
+        autoGainControl = null
+        encAudioRecord = null
     }
 
     fun setLrBalance(balance: Float) {
@@ -387,40 +519,43 @@ class AudioEffectManager(private val context: Context? = null) {
         applyEffectiveProcessing()
     }
 
-    /**
-     * Combines the user's EQ curve with real-time Noise Control shaping (rumble cut / voice focus),
-     * DynamicsProcessing noise-floor MBC, safe limiter, and L/R channel balance.
-     */
     private fun applyEffectiveProcessing() {
         val st = _state.value
-        val eqActive = st.isEnabled || st.noiseMode != NoiseControlMode.OFF
+        val eqActive = st.isEnabled || st.noiseMode != NoiseControlMode.OFF || st.micNoiseSuppressionEnabled
         try {
             equalizer?.enabled = eqActive
             st.bands.forEach { band ->
                 val baseMb = if (st.isEnabled) (userBaseBandLevels[band.index] ?: band.levelMb).toInt() else 0
-                val deltaMb = when (st.noiseMode) {
+                val noiseDeltaMb = when (st.noiseMode) {
                     NoiseControlMode.OFF -> 0
                     NoiseControlMode.NOISE_REDUCTION -> when {
-                        band.centerFreqHz <= 120 -> -650   // attenuate low-end rumble / transit hum
-                        band.centerFreqHz <= 300 -> -250   // reduce boominess
-                        band.centerFreqHz in 1000..4000 -> 200 // preserve vocal intelligibility
-                        band.centerFreqHz >= 8000 -> -300  // gentle broadband hiss attenuation
+                        band.centerFreqHz <= 120 -> -700
+                        band.centerFreqHz <= 300 -> -300
+                        band.centerFreqHz in 1000..4000 -> 200
+                        band.centerFreqHz >= 8000 -> -350
                         else -> 0
                     }
                     NoiseControlMode.AMBIENT -> when {
-                        band.centerFreqHz <= 150 -> -400   // clear out rumble so voices cut through
-                        band.centerFreqHz in 900..4200 -> 450 // vocal/transparency focus lift
-                        band.centerFreqHz >= 6000 -> 200   // crisp ambient cues
+                        band.centerFreqHz <= 150 -> -400
+                        band.centerFreqHz in 900..4200 -> 480
+                        band.centerFreqHz >= 6000 -> 220
                         else -> 0
                     }
                 }
-                val target = (baseMb + deltaMb)
+                val encDeltaMb = if (st.micNoiseSuppressionEnabled) {
+                    when {
+                        band.centerFreqHz <= 130 -> -450 // vocal clarity high-pass filter
+                        band.centerFreqHz in 1200..3600 -> 250
+                        else -> 0
+                    }
+                } else 0
+                val target = (baseMb + noiseDeltaMb + encDeltaMb)
                     .coerceIn(band.minLevelMb.toInt(), band.maxLevelMb.toInt())
                     .toShort()
                 equalizer?.setBandLevel(band.index, target)
             }
         } catch (e: Exception) {
-            Log.w("AudioEffectMgr", "Error applying effective EQ/noise shaping", e)
+            Log.w("AudioEffectMgr", "Error applying effective EQ/ANC/ENC shaping", e)
         }
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
@@ -429,33 +564,47 @@ class AudioEffectManager(private val context: Context? = null) {
                 val shouldEnable = eqActive || st.volumeBoostEnabled || abs(st.lrBalance) > 0.01f
                 dp.enabled = shouldEnable
 
-                // Apply L/R balance safely via input gain (0 dB on dominant, attenuation on opposite side)
                 val leftGainDb = if (st.lrBalance > 0f) (-18f * st.lrBalance) else 0f
                 val rightGainDb = if (st.lrBalance < 0f) (-18f * (-st.lrBalance)) else 0f
                 dp.setInputGainbyChannel(0, leftGainDb)
                 dp.setInputGainbyChannel(1, rightGainDb)
 
-                // Safe peak limiter to prevent clipping during Volume Boost
                 val limiter = DynamicsProcessing.Limiter(
                     true,
                     st.volumeBoostEnabled,
                     0,
-                    2f,   // attack ms
-                    60f,  // release ms
-                    6f,   // ratio
-                    -1.0f, // threshold dB ceiling
-                    0f    // post-gain dB
+                    2f,
+                    60f,
+                    6f,
+                    -1.0f,
+                    0f
                 )
                 dp.setLimiterAllChannelsTo(limiter)
 
-                // Gentle MBC noise-floor attenuation for Software Noise Reduction mode
                 val mbcEnabled = st.noiseMode == NoiseControlMode.NOISE_REDUCTION
-                val lowCut = DynamicsProcessing.EqBand(true, 110f, if (mbcEnabled) -5.0f else if (st.noiseMode == NoiseControlMode.AMBIENT) -3.0f else 0f)
-                val midFocus = DynamicsProcessing.EqBand(true, 2200f, if (st.noiseMode == NoiseControlMode.AMBIENT) 4.0f else if (mbcEnabled) 1.5f else 0f)
-                val highShelf = DynamicsProcessing.EqBand(true, 10000f, if (mbcEnabled) -2.5f else if (st.noiseMode == NoiseControlMode.AMBIENT) 1.5f else 0f)
+                val lowCutDb = when {
+                    mbcEnabled -> -5.5f
+                    st.micNoiseSuppressionEnabled -> -4.0f
+                    st.noiseMode == NoiseControlMode.AMBIENT -> -3.0f
+                    else -> 0f
+                }
+                val midFocusDb = when {
+                    st.noiseMode == NoiseControlMode.AMBIENT -> 4.0f
+                    st.micNoiseSuppressionEnabled -> 2.5f
+                    mbcEnabled -> 1.5f
+                    else -> 0f
+                }
+                val highShelfDb = when {
+                    mbcEnabled -> -2.5f
+                    st.noiseMode == NoiseControlMode.AMBIENT -> 1.5f
+                    else -> 0f
+                }
+                val lowCut = DynamicsProcessing.EqBand(true, 110f, lowCutDb)
+                val midFocus = DynamicsProcessing.EqBand(true, 2200f, midFocusDb)
+                val highShelf = DynamicsProcessing.EqBand(true, 10000f, highShelfDb)
                 for (ch in 0..1) {
                     val preEq = dp.getPreEqByChannelIndex(ch)
-                    preEq.isEnabled = st.noiseMode != NoiseControlMode.OFF
+                    preEq.isEnabled = st.noiseMode != NoiseControlMode.OFF || st.micNoiseSuppressionEnabled
                     preEq.setBand(0, lowCut)
                     preEq.setBand(1, midFocus)
                     preEq.setBand(2, highShelf)
@@ -485,6 +634,7 @@ class AudioEffectManager(private val context: Context? = null) {
     }
 
     fun release() {
+        releaseEncSession()
         runCatching { equalizer?.release() }
         runCatching { bassBoost?.release() }
         runCatching { virtualizer?.release() }

@@ -71,9 +71,10 @@ import com.example.ui.screens.DeviceScannerScreen
 import com.example.ui.screens.DiagnosticsScreen
 import com.example.ui.screens.HomeDashboardScreen
 import com.example.ui.screens.SettingsScreen
+import com.example.service.LiveAudioStateBridge
+import com.example.ui.theme.A2ZAudioTheme
 import com.example.ui.theme.AccentTeal
 import com.example.ui.theme.AccentTealDim
-import com.example.ui.theme.ERDControlTheme
 import com.example.ui.theme.MatteBackground
 import com.example.ui.theme.MatteDivider
 import com.example.ui.theme.MatteSurfaceNav
@@ -113,11 +114,17 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        val initialTab = intent?.getStringExtra(LiveAudioStateBridge.EXTRA_OPEN_TAB)
         setContent {
-            ERDControlTheme {
-                ErdControlApp(viewModel = viewModel)
+            A2ZAudioTheme {
+                ErdControlApp(viewModel = viewModel, initialTabExtra = initialTab)
             }
         }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
     }
 
     override fun onResume() {
@@ -127,12 +134,22 @@ class MainActivity : ComponentActivity() {
 }
 
 @Composable
-fun ErdControlApp(viewModel: ErdControlViewModel) {
+fun ErdControlApp(viewModel: ErdControlViewModel, initialTabExtra: String? = null) {
     val navController = rememberNavController()
     val backStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = backStackEntry?.destination?.route ?: ErdRoutes.HOME
 
     val snackbarHostState = remember { SnackbarHostState() }
+
+    LaunchedEffect(initialTabExtra) {
+        if (initialTabExtra == "audio") {
+            navController.navigate(ErdRoutes.AUDIO) {
+                popUpTo(navController.graph.findStartDestination().id) { saveState = true }
+                launchSingleTop = true
+                restoreState = true
+            }
+        }
+    }
 
     val devices by viewModel.devices.collectAsStateWithLifecycle()
     val selectedDevice by viewModel.selectedDevice.collectAsStateWithLifecycle()
@@ -172,14 +189,25 @@ fun ErdControlApp(viewModel: ErdControlViewModel) {
         viewModel.refreshState()
     }
 
+    val recordAudioLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission()
+    ) {
+        viewModel.onPermissionsResult()
+    }
+
     val requestAllPermissions: () -> Unit = {
         val perms = buildList {
             addAll(BluetoothPermissions.requiredRuntimePermissions())
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                 add(Manifest.permission.POST_NOTIFICATIONS)
             }
+            add(Manifest.permission.RECORD_AUDIO)
         }.toTypedArray()
         permissionsLauncher.launch(perms)
+    }
+
+    val requestRecordAudio: () -> Unit = {
+        recordAudioLauncher.launch(Manifest.permission.RECORD_AUDIO)
     }
 
     val requestEnableBluetooth: () -> Unit = {
@@ -370,6 +398,8 @@ fun ErdControlApp(viewModel: ErdControlViewModel) {
                                 presets = eqPresets,
                                 activeDevice = activeDevice,
                                 onNoiseModeChange = { viewModel.setNoiseControlMode(it) },
+                                onRunAudioCheck = { viewModel.runAudioAndAncCheck() },
+                                onRequestMicPermission = requestRecordAudio,
                                 onToggleEq = { viewModel.toggleEq(it) },
                                 onBandChange = { idx, level -> viewModel.setEqBand(idx, level) },
                                 onApplyPreset = { viewModel.applyEqPreset(it) },
@@ -455,7 +485,7 @@ fun ErdControlApp(viewModel: ErdControlViewModel) {
                         composable(ErdRoutes.SETTINGS) {
                             SettingsScreen(
                                 settings = settings,
-                                permissionSummary = remember(hasPermissions, currentRoute) {
+                                permissionSummary = remember(hasPermissions, currentRoute, eqState.hasRecordAudioPermission) {
                                     viewModel.getPermissionSummary()
                                 },
                                 onOpenDiagnostics = { navController.navigate(ErdRoutes.DIAGNOSTICS) },
@@ -464,6 +494,9 @@ fun ErdControlApp(viewModel: ErdControlViewModel) {
                                 onOpenAbout = { navController.navigate(ErdRoutes.ABOUT) },
                                 onSetLowBatteryThreshold = { viewModel.setLowBatteryThreshold(it) },
                                 onSetLowBatteryNotifs = { viewModel.setLowBatteryNotifications(it) },
+                                onSetLiveStatusNotif = { viewModel.setLiveStatusNotificationEnabled(it) },
+                                onSetLiveNotifStyle = { viewModel.setLiveNotificationStyle(it) },
+                                onSetAutoHideOnDisconnect = { viewModel.setAutoHideNotificationOnDisconnect(it) },
                                 onSetAutoGattInspect = { viewModel.setAutoGattInspect(it) },
                                 onSetClassicScanDuration = { viewModel.setClassicScanDuration(it) },
                                 onSetShowUnsupported = { viewModel.setShowUnsupportedFeatures(it) },

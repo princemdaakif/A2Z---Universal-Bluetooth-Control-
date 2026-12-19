@@ -1,6 +1,6 @@
 {
-  "name": "ERD CONTROL",
-  "description": "Universal Bluetooth audio control center with cyberpunk HUD, device scanner, battery monitor, phone-side equalizer, and GATT diagnostics.",
+  "name": "A2Z Audio by Aakif",
+  "description": "Universal Bluetooth audio control center with live battery notification, 5 customizable home-screen widgets, dual-engine ANC/ENC, equalizer, and GATT diagnostics.",
   "requestFramePermissions": [],
   "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
 }

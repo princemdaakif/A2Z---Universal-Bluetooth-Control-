@@ -68,7 +68,7 @@ fun AboutScreen(
 
         item {
             CleanSurfaceCard {
-                Text("ERD Control", style = MaterialTheme.typography.headlineLarge, color = MaterialTheme.colorScheme.onSurface)
+                Text("A2Z Audio by Aakif", style = MaterialTheme.typography.headlineLarge, color = MaterialTheme.colorScheme.onSurface)
                 Spacer(modifier = Modifier.height(4.dp))
                 Text(
                     text = "Version ${BuildConfig.VERSION_NAME} · Universal Bluetooth Audio Control",

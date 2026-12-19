@@ -22,6 +22,6 @@ dependencyResolutionManagement {
   }
 }
 
-rootProject.name = "ERD CONTROL"
+rootProject.name = "A2Z Audio by Aakif"
 
 include(":app")

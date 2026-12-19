@@ -154,6 +154,41 @@ class UniversalBluetoothManager(
         }
     }
 
+    fun getAncCapabilityProbe(address: String?): GattServiceInspector.GattCapabilityProbe {
+        val model = address?.let { discoveredDevicesMap[it] }
+        return gattInspector.analyzeAncAndBatteryCapabilities(model?.gattReport)
+    }
+
+    suspend fun quickProbeGattForAncCheck(address: String): GattInspectionReport? {
+        val native = nativeDeviceMap[address] ?: return null
+        val current = discoveredDevicesMap[address] ?: return null
+        if (_isInspectingGatt.value) return current.gattReport
+        _isInspectingGatt.value = true
+        return try {
+            val report = gattInspector.quickProbe(native, current.displayName)
+            val latest = discoveredDevicesMap[address] ?: current
+            discoveredDevicesMap[address] = latest.copy(gattReport = report)
+            emitSortedDevices()
+            report
+        } finally {
+            _isInspectingGatt.value = false
+        }
+    }
+
+    suspend fun trySendHardwareAncCommand(address: String, mode: NoiseControlMode): Result<String>? {
+        val probe = getAncCapabilityProbe(address)
+        if (!probe.hasWritableAncCharacteristic) return null
+        val native = nativeDeviceMap[address] ?: return null
+        val svcUuid = probe.ancServiceUuid ?: return null
+        val chUuid = probe.ancCharUuid ?: return null
+        val cmdByte: Byte = when (mode) {
+            NoiseControlMode.OFF -> 0x00
+            NoiseControlMode.NOISE_REDUCTION -> 0x01
+            NoiseControlMode.AMBIENT -> 0x02
+        }
+        return gattInspector.writeKnownAncCommand(native, svcUuid, chUuid, byteArrayOf(cmdByte))
+    }
+
     fun initialize() {
         registerStateReceiver()
         refreshPermissionsAndState()

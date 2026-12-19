@@ -13,10 +13,18 @@ import kotlinx.coroutines.flow.map
 
 private val Context.erdSettingsDataStore: DataStore<Preferences> by preferencesDataStore(name = "erd_settings")
 
+enum class LiveNotificationStyle(val label: String, val subtitle: String) {
+    COMPACT("Compact", "Device name, connection mode & main battery %"),
+    DETAILED("Detailed (L/R/Case)", "Includes Left, Right & Charging Case battery % when reported")
+}
+
 data class AppSettings(
     val lowBatteryThresholdPct: Int = 20,
     val lowBatteryNotificationsEnabled: Boolean = true,
-    val autoGattInspectOnConnect: Boolean = true,
+    val liveStatusNotificationEnabled: Boolean = true,
+    val liveNotificationStyle: LiveNotificationStyle = LiveNotificationStyle.DETAILED,
+    val autoHideNotificationOnDisconnect: Boolean = true,
+    val autoGattInspectOnConnect: Boolean = false,
     val classicScanDurationSec: Int = 12,
     val showUnsupportedFeatures: Boolean = true,
     val compactHudMode: Boolean = false,
@@ -35,6 +43,9 @@ class SettingsRepository(private val context: Context) {
     private object Keys {
         val LOW_BATTERY_THRESHOLD = intPreferencesKey("low_battery_threshold")
         val LOW_BATTERY_NOTIFS = booleanPreferencesKey("low_battery_notifs")
+        val LIVE_STATUS_NOTIF = booleanPreferencesKey("live_status_notif")
+        val LIVE_NOTIF_STYLE = stringPreferencesKey("live_notif_style")
+        val AUTO_HIDE_ON_DISCONNECT = booleanPreferencesKey("auto_hide_on_disconnect")
         val AUTO_GATT_INSPECT = booleanPreferencesKey("auto_gatt_inspect")
         val CLASSIC_SCAN_DURATION = intPreferencesKey("classic_scan_duration")
         val SHOW_UNSUPPORTED = booleanPreferencesKey("show_unsupported")
@@ -54,7 +65,12 @@ class SettingsRepository(private val context: Context) {
         AppSettings(
             lowBatteryThresholdPct = prefs[Keys.LOW_BATTERY_THRESHOLD] ?: 20,
             lowBatteryNotificationsEnabled = prefs[Keys.LOW_BATTERY_NOTIFS] ?: true,
-            autoGattInspectOnConnect = prefs[Keys.AUTO_GATT_INSPECT] ?: true,
+            liveStatusNotificationEnabled = prefs[Keys.LIVE_STATUS_NOTIF] ?: true,
+            liveNotificationStyle = runCatching {
+                LiveNotificationStyle.valueOf(prefs[Keys.LIVE_NOTIF_STYLE] ?: "DETAILED")
+            }.getOrDefault(LiveNotificationStyle.DETAILED),
+            autoHideNotificationOnDisconnect = prefs[Keys.AUTO_HIDE_ON_DISCONNECT] ?: true,
+            autoGattInspectOnConnect = prefs[Keys.AUTO_GATT_INSPECT] ?: false,
             classicScanDurationSec = prefs[Keys.CLASSIC_SCAN_DURATION] ?: 12,
             showUnsupportedFeatures = prefs[Keys.SHOW_UNSUPPORTED] ?: true,
             compactHudMode = prefs[Keys.COMPACT_HUD] ?: false,
@@ -76,6 +92,18 @@ class SettingsRepository(private val context: Context) {
 
     suspend fun setLowBatteryNotifications(enabled: Boolean) {
         context.erdSettingsDataStore.edit { it[Keys.LOW_BATTERY_NOTIFS] = enabled }
+    }
+
+    suspend fun setLiveStatusNotificationEnabled(enabled: Boolean) {
+        context.erdSettingsDataStore.edit { it[Keys.LIVE_STATUS_NOTIF] = enabled }
+    }
+
+    suspend fun setLiveNotificationStyle(style: LiveNotificationStyle) {
+        context.erdSettingsDataStore.edit { it[Keys.LIVE_NOTIF_STYLE] = style.name }
+    }
+
+    suspend fun setAutoHideNotificationOnDisconnect(enabled: Boolean) {
+        context.erdSettingsDataStore.edit { it[Keys.AUTO_HIDE_ON_DISCONNECT] = enabled }
     }
 
     suspend fun setAutoGattInspect(enabled: Boolean) {

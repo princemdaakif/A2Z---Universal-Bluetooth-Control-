@@ -57,6 +57,11 @@ import com.example.ui.theme.StatusError
 import com.example.ui.theme.StatusWarning
 import com.example.ui.theme.TextMuted
 import com.example.ui.theme.TextSecondary
+import androidx.compose.material.icons.rounded.Widgets
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
+import com.example.data.LiveNotificationStyle
 import kotlin.math.roundToInt
 
 @Composable
@@ -69,6 +74,9 @@ fun SettingsScreen(
     onOpenAbout: () -> Unit,
     onSetLowBatteryThreshold: (Int) -> Unit,
     onSetLowBatteryNotifs: (Boolean) -> Unit,
+    onSetLiveStatusNotif: (Boolean) -> Unit,
+    onSetLiveNotifStyle: (LiveNotificationStyle) -> Unit,
+    onSetAutoHideOnDisconnect: (Boolean) -> Unit,
     onSetAutoGattInspect: (Boolean) -> Unit,
     onSetClassicScanDuration: (Int) -> Unit,
     onSetShowUnsupported: (Boolean) -> Unit,
@@ -105,7 +113,7 @@ fun SettingsScreen(
                 HorizontalDivider(color = MatteDivider)
                 SettingsLinkRow(Icons.Rounded.LibraryBooks, "Device Library", "Search saved devices, aliases & notes", onOpenLibrary)
                 HorizontalDivider(color = MatteDivider)
-                SettingsLinkRow(Icons.Rounded.Info, "About ERD Control", "Supported categories & protocol modules", onOpenAbout)
+                SettingsLinkRow(Icons.Rounded.Info, "About A2Z Audio by Aakif", "Supported categories & protocol modules", onOpenAbout)
             }
         }
 
@@ -146,6 +154,83 @@ fun SettingsScreen(
                     ),
                     modifier = Modifier.testTag("setting_scan_duration_slider")
                 )
+            }
+        }
+
+        item {
+            CleanSectionHeader(title = "Live Notification")
+            Spacer(modifier = Modifier.height(8.dp))
+            CleanSurfaceCard {
+                ToggleRow(
+                    title = "Ongoing Battery Notification",
+                    subtitle = "Shows device name, mode, battery % & quick ANC/EQ/Disconnect",
+                    checked = settings.liveStatusNotificationEnabled,
+                    onCheckedChange = onSetLiveStatusNotif,
+                    testTag = "setting_live_notif_enabled"
+                )
+                Spacer(modifier = Modifier.height(12.dp))
+                Text(
+                    text = "Notification Style",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+                Spacer(modifier = Modifier.height(8.dp))
+                SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+                    LiveNotificationStyle.entries.forEachIndexed { idx, style ->
+                        SegmentedButton(
+                            selected = settings.liveNotificationStyle == style,
+                            onClick = { onSetLiveNotifStyle(style) },
+                            shape = SegmentedButtonDefaults.itemShape(
+                                index = idx,
+                                count = LiveNotificationStyle.entries.size
+                            ),
+                            colors = SegmentedButtonDefaults.colors(
+                                activeContainerColor = AccentTeal.copy(alpha = 0.16f),
+                                activeContentColor = AccentTeal,
+                                inactiveContainerColor = MatteSurfaceElevated,
+                                inactiveContentColor = TextSecondary,
+                                activeBorderColor = AccentTeal.copy(alpha = 0.5f),
+                                inactiveBorderColor = MatteDivider
+                            ),
+                            modifier = Modifier.testTag("notif_style_${style.name}")
+                        ) {
+                            Text(style.label, style = MaterialTheme.typography.labelSmall, maxLines = 1)
+                        }
+                    }
+                }
+                Spacer(modifier = Modifier.height(4.dp))
+                Text(
+                    text = settings.liveNotificationStyle.subtitle,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = TextSecondary
+                )
+                Spacer(modifier = Modifier.height(12.dp))
+                ToggleRow(
+                    title = "Auto-Hide When Disconnected",
+                    subtitle = "Dismiss the ongoing notification when no Bluetooth audio device is connected",
+                    checked = settings.autoHideNotificationOnDisconnect,
+                    onCheckedChange = onSetAutoHideOnDisconnect,
+                    testTag = "setting_auto_hide_notif"
+                )
+            }
+        }
+
+        item {
+            CleanSectionHeader(title = "Home-Screen Widgets")
+            Spacer(modifier = Modifier.height(8.dp))
+            CleanSurfaceCard {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Rounded.Widgets, contentDescription = null, tint = AccentTeal, modifier = Modifier.size(22.dp))
+                    Spacer(modifier = Modifier.width(12.dp))
+                    Column {
+                        Text("5 Customizable Widgets", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurface)
+                        Text(
+                            "Long-press your home screen → Widgets → A2Z Audio to pick Compact Pill, Dual Battery Card, Audio Control Bar, Minimal Ring, or Pro Dashboard.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = TextSecondary
+                        )
+                    }
+                }
             }
         }
 

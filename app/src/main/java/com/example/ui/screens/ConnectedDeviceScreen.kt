@@ -38,7 +38,16 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.clickable
+import androidx.compose.material.icons.rounded.ExpandLess
+import androidx.compose.material.icons.rounded.ExpandMore
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -296,6 +305,61 @@ fun ConnectedDeviceScreen(
                                 label = if (supported) "Verified" else "N/A",
                                 tint = if (supported) StatusConnected else TextMuted
                             )
+                        }
+                    }
+                }
+            }
+        }
+
+        device.gattReport?.let { gatt ->
+            item {
+                var expanded by remember(gatt.inspectedAt) { mutableStateOf(false) }
+                Surface(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(14.dp),
+                    color = MatteSurfaceElevated,
+                    border = BorderStroke(1.dp, MatteDivider)
+                ) {
+                    Column(modifier = Modifier.fillMaxWidth()) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable { expanded = !expanded }
+                                .padding(14.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = "BLE GATT Diagnostics",
+                                    style = MaterialTheme.typography.titleSmall,
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                                Text(
+                                    text = if (gatt.services.isNotEmpty()) {
+                                        "${gatt.services.size} service(s) found · Tap to expand"
+                                    } else {
+                                        "Tap to view status · Software Filter remains active"
+                                    },
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = TextSecondary
+                                )
+                            }
+                            Icon(
+                                imageVector = if (expanded) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
+                                contentDescription = if (expanded) "Collapse" else "Expand",
+                                tint = TextMuted
+                            )
+                        }
+                        AnimatedVisibility(visible = expanded) {
+                            Column(modifier = Modifier.padding(start = 14.dp, end = 14.dp, bottom = 14.dp)) {
+                                HorizontalDivider(color = MatteDivider)
+                                Spacer(modifier = Modifier.height(8.dp))
+                                Text(
+                                    text = gatt.errorMessage ?: "Status: ${gatt.status} (${gatt.services.size} services)",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = TextSecondary
+                                )
+                            }
                         }
                     }
                 }

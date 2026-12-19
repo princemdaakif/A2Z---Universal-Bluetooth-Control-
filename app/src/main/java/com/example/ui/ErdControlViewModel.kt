@@ -7,6 +7,7 @@ import androidx.lifecycle.viewModelScope
 import com.example.BuildConfig
 import com.example.audio.AudioEffectManager
 import com.example.audio.MediaControlManager
+import com.example.bluetooth.AudioAncCheckReport
 import com.example.bluetooth.BluetoothDeviceUiModel
 import com.example.bluetooth.BluetoothPermissions
 import com.example.bluetooth.DeviceCategory
@@ -24,7 +25,13 @@ import com.example.data.CapabilityRecordEntity
 import com.example.data.DeviceRepository
 import com.example.data.EqPresetEntity
 import com.example.data.ErdControlDatabase
+import com.example.data.LiveNotificationStyle
 import com.example.data.SettingsRepository
+import com.example.service.AudioStatusService
+import com.example.service.ExternalControlEvent
+import com.example.service.LiveAudioSnapshot
+import com.example.service.LiveAudioStateBridge
+import com.example.widget.WidgetUpdater
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -100,6 +107,7 @@ class ErdControlViewModel(application: Application) : AndroidViewModel(applicati
         viewModelScope.launch {
             settings.collect { appSettings ->
                 bluetoothManager.updateSettings(appSettings)
+                syncLiveSurface(selectedDevice.value, eqState.value, appSettings)
             }
         }
         viewModelScope.launch {
@@ -108,8 +116,43 @@ class ErdControlViewModel(application: Application) : AndroidViewModel(applicati
             }
         }
         viewModelScope.launch {
-            selectedDevice.collect { dev ->
-                audioEffectManager.updateActiveDeviceCapability(dev)
+            combine(selectedDevice, eqState) { dev, eq -> dev to eq }
+                .collect { (dev, eq) ->
+                    val probe = bluetoothManager.getAncCapabilityProbe(dev?.address)
+                    audioEffectManager.updateActiveDeviceCapability(dev, probe)
+                    syncLiveSurface(dev, eq, settings.value)
+                }
+        }
+        viewModelScope.launch {
+            LiveAudioStateBridge.events.collect { event ->
+                when (event) {
+                    ExternalControlEvent.ToggleAnc -> {
+                        val nextMode = when (eqState.value.noiseMode) {
+                            NoiseControlMode.OFF -> NoiseControlMode.NOISE_REDUCTION
+                            NoiseControlMode.NOISE_REDUCTION -> NoiseControlMode.AMBIENT
+                            NoiseControlMode.AMBIENT -> NoiseControlMode.OFF
+                        }
+                        setNoiseControlMode(nextMode)
+                    }
+
+                    is ExternalControlEvent.SetNoiseMode -> {
+                        setNoiseControlMode(event.mode)
+                    }
+
+                    ExternalControlEvent.ToggleEnc -> {
+                        setMicNoiseSuppressionEnabled(!eqState.value.micNoiseSuppressionEnabled)
+                    }
+
+                    ExternalControlEvent.Disconnect -> {
+                        val addr = selectedDevice.value?.address
+                            ?: devices.value.firstOrNull { it.isConnected }?.address
+                        if (addr != null) disconnectOrManage(addr)
+                    }
+
+                    ExternalControlEvent.Refresh -> {
+                        refreshState()
+                    }
+                }
             }
         }
         bluetoothManager.initialize()
@@ -128,13 +171,47 @@ class ErdControlViewModel(application: Application) : AndroidViewModel(applicati
         )
     }
 
+    private fun syncLiveSurface(
+        dev: BluetoothDeviceUiModel?,
+        eq: EqState,
+        appSettings: AppSettings
+    ) {
+        val snap = LiveAudioSnapshot(
+            isConnected = dev?.isConnected == true,
+            deviceAddress = dev?.address,
+            deviceName = dev?.displayName ?: "No Device",
+            connectionMode = dev?.primaryAudioProfile ?: "Disconnected",
+            mainBatteryPct = dev?.battery?.levelPct,
+            leftBatteryPct = dev?.battery?.leftPct,
+            rightBatteryPct = dev?.battery?.rightPct,
+            caseBatteryPct = dev?.battery?.casePct,
+            batterySource = dev?.battery?.source ?: "UNAVAILABLE",
+            noiseMode = eq.noiseMode,
+            encEnabled = eq.micNoiseSuppressionEnabled,
+            isHardwareAnc = eq.hardwareAncAvailable,
+            updatedAt = System.currentTimeMillis()
+        )
+        val app = getApplication<Application>()
+        AudioStatusService.sync(
+            context = app,
+            snapshot = snap,
+            enabled = appSettings.liveStatusNotificationEnabled,
+            style = appSettings.liveNotificationStyle,
+            autoHideOnDisconnect = appSettings.autoHideNotificationOnDisconnect
+        )
+        WidgetUpdater.updateAll(app)
+    }
+
     fun onPermissionsResult() {
         bluetoothManager.refreshPermissionsAndState()
+        audioEffectManager.refreshPermissions()
     }
 
     fun refreshState() {
         bluetoothManager.refreshPermissionsAndState()
         mediaControlManager.refreshState()
+        audioEffectManager.refreshPermissions()
+        syncLiveSurface(selectedDevice.value, eqState.value, settings.value)
     }
 
     fun selectDevice(address: String) {
@@ -215,10 +292,86 @@ class ErdControlViewModel(application: Application) : AndroidViewModel(applicati
     fun toggleMute() = mediaControlManager.toggleMute()
     fun openAudioOutputSwitcher() = mediaControlManager.openAudioOutputSwitcher()
 
-    // Universal Noise Control & Audio DSP controls
+    // Dual-Engine ANC, ENC & Audio DSP controls
     fun setNoiseControlMode(mode: NoiseControlMode) {
+        // Apply immediately for zero UI lag (software fallback engages right away)
         audioEffectManager.setNoiseControlMode(mode)
-        viewModelScope.launch { settingsRepository.setNoiseControlMode(mode.name) }
+        viewModelScope.launch {
+            settingsRepository.setNoiseControlMode(mode.name)
+            val active = selectedDevice.value
+            if (active != null && active.isConnected && eqState.value.hardwareAncAvailable) {
+                val hwResult = bluetoothManager.trySendHardwareAncCommand(active.address, mode)
+                if (hwResult != null) {
+                    val note = hwResult.fold(
+                        onSuccess = { "Hardware ANC updated: ${mode.shortLabel}" },
+                        onFailure = { "Hardware write skipped (${it.message}) — Software Filter active" }
+                    )
+                    audioEffectManager.setNoiseControlMode(mode, note)
+                    showToast(note)
+                }
+            }
+        }
+    }
+
+    fun runAudioAndAncCheck() {
+        val active = selectedDevice.value
+        val app = getApplication<Application>()
+        audioEffectManager.setCheckingAnc(true)
+        viewModelScope.launch {
+            val gattReport = if (active != null && active.isConnected) {
+                bluetoothManager.quickProbeGattForAncCheck(active.address) ?: active.gattReport
+            } else {
+                active?.gattReport
+            }
+            val probe = bluetoothManager.getAncCapabilityProbe(active?.address)
+            val hasRecordPerm = BluetoothPermissions.hasRecordAudioPermission(app)
+            val nsReady = runCatching { android.media.audiofx.NoiseSuppressor.isAvailable() }.getOrDefault(false)
+            val aecReady = runCatching { android.media.audiofx.AcousticEchoCanceler.isAvailable() }.getOrDefault(false)
+            val agcReady = runCatching { android.media.audiofx.AutomaticGainControl.isAvailable() }.getOrDefault(false)
+            val caseReported = active?.battery?.casePct != null || probe.hasCaseBatteryCharacteristic
+            val lrReported = active?.battery?.leftPct != null && active.battery.rightPct != null
+
+            val summary = buildString {
+                if (active == null) {
+                    append("No headset connected. Phone-side Software Filter (Universal) is ready for any Bluetooth audio device.")
+                } else if (probe.hasWritableAncCharacteristic) {
+                    append("${active.displayName} exposes a writable hardware ANC characteristic. Hardware ANC mode is available.")
+                } else {
+                    append("${active.displayName} does not expose BLE hardware ANC controls to Android. Software Filter (Universal) handles rumble cut, noise-floor reduction, and voice focus.")
+                }
+                append(" ")
+                if (nsReady && hasRecordPerm) {
+                    append("Call ENC (NoiseSuppressor / AEC / AGC) is ready.")
+                } else if (nsReady) {
+                    append("Grant Microphone permission to enable full call ENC (NS/AEC/AGC).")
+                } else {
+                    append("Call ENC uses system voice-processing hint and vocal filter.")
+                }
+                if (active != null) {
+                    append(" ")
+                    append(if (caseReported) "Charging case battery is supported." else "Charging case battery is not reported by this headset.")
+                }
+                if (gattReport?.status == "TIMEOUT") {
+                    append(" (BLE GATT skipped — normal for Classic earbuds.)")
+                }
+            }
+
+            val report = AudioAncCheckReport(
+                deviceName = active?.displayName ?: "Phone Audio Output",
+                hardwareAncFound = probe.hasWritableAncCharacteristic,
+                hardwareAncDetail = probe.detail,
+                hardwareEncFound = false,
+                micNoiseSuppressorReady = nsReady,
+                micAecReady = aecReady,
+                micAgcReady = agcReady,
+                recordAudioPermissionGranted = hasRecordPerm,
+                caseBatteryReported = caseReported,
+                individualBatteryReported = lrReported,
+                summary = summary
+            )
+            audioEffectManager.recordAudioAncCheck(report)
+            showToast("Audio & ANC check complete")
+        }
     }
 
     fun toggleEq(enabled: Boolean) {
@@ -318,6 +471,18 @@ class ErdControlViewModel(application: Application) : AndroidViewModel(applicati
 
     fun setLowBatteryNotifications(enabled: Boolean) {
         viewModelScope.launch { settingsRepository.setLowBatteryNotifications(enabled) }
+    }
+
+    fun setLiveStatusNotificationEnabled(enabled: Boolean) {
+        viewModelScope.launch { settingsRepository.setLiveStatusNotificationEnabled(enabled) }
+    }
+
+    fun setLiveNotificationStyle(style: LiveNotificationStyle) {
+        viewModelScope.launch { settingsRepository.setLiveNotificationStyle(style) }
+    }
+
+    fun setAutoHideNotificationOnDisconnect(enabled: Boolean) {
+        viewModelScope.launch { settingsRepository.setAutoHideNotificationOnDisconnect(enabled) }
     }
 
     fun setAutoGattInspect(enabled: Boolean) {

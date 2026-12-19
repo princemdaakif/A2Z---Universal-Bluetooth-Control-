@@ -1,16 +1,25 @@
 <resources>
-    <string name="app_name">ERD CONTROL</string>
+    <string name="app_name">A2Z Audio by Aakif</string>
+    <string name="app_launcher_label">A2Z Audio</string>
     <string name="app_tagline">Universal Bluetooth Audio Control Center</string>
     <string name="notification_channel_battery_name">Low Battery Alerts</string>
     <string name="notification_channel_battery_desc">Alerts when a connected Bluetooth audio device reports low battery</string>
+    <string name="notification_channel_live_name">Live Bluetooth Audio Status</string>
+    <string name="notification_channel_live_desc">Ongoing battery, codec, and quick ANC/EQ controls while a Bluetooth audio device is connected</string>
     <string name="feature_not_supported">NOT SUPPORTED BY THIS DEVICE</string>
     <string name="battery_na">N/A</string>
+    <string name="case_not_reported">Case: Not reported</string>
     <string name="airpods_notice_title">Standard Bluetooth Audio Mode</string>
     <string name="airpods_notice_body">Apple AirPods connect to Android using standard Bluetooth audio profiles (A2DP/HFP/AVRCP). Apple-exclusive firmware controls, proprietary individual/case battery telemetry, Find My, and firmware updates are not exposed by Apple to Android.</string>
-    <string name="eq_phone_side_notice">Software Audio Processing runs on your Android device via standard AudioEffect APIs (Equalizer, BassBoost, Virtualizer, LoudnessEnhancer, and DynamicsProcessing). It works with any Bluetooth headset—including Classic BR/EDR earbuds—without changing device firmware.</string>
+    <string name="eq_phone_side_notice">Software Audio Processing runs on your Android device via standard AudioEffect APIs (Equalizer, BassBoost, Virtualizer, LoudnessEnhancer, DynamicsProcessing, and call mic NoiseSuppressor/AEC/AGC). It works with any Bluetooth headset—including Classic BR/EDR earbuds—without changing device firmware.</string>
     <string name="controls_standard_notice">Uses standard Android MediaSession, AudioManager, and Bluetooth profile APIs — not proprietary earbud firmware commands.</string>
     <string name="permission_bt_title">Bluetooth Permissions Required</string>
     <string name="permission_bt_desc">Grant Nearby Devices permission to scan, detect paired devices, read battery levels, and inspect GATT services offline.</string>
     <string name="bt_disabled_title">Bluetooth Is Disabled</string>
     <string name="bt_disabled_desc">Enable Bluetooth to discover audio hardware, monitor battery telemetry, and inspect profiles.</string>
+    <string name="widget_desc_compact">Compact Pill — Device icon, name, and battery %</string>
+    <string name="widget_desc_dual">Dual Battery Card — Main, L, R, Case % bars and Disconnect</string>
+    <string name="widget_desc_audio">Audio Control Bar — ANC / Off / Ambient quick toggle and EQ</string>
+    <string name="widget_desc_ring">Minimal Transparent — Translucent battery ring</string>
+    <string name="widget_desc_pro">Pro Dashboard — Battery %, codec badge, ANC/ENC &amp; refresh</string>
 </resources>

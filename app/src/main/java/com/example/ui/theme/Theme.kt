@@ -45,7 +45,7 @@ val AppShapes = Shapes(
 )
 
 @Composable
-fun ERDControlTheme(content: @Composable () -> Unit) {
+fun A2ZAudioTheme(content: @Composable () -> Unit) {
     MaterialTheme(
         colorScheme = MatteDarkColorScheme,
         typography = AppTypography,
@@ -53,3 +53,6 @@ fun ERDControlTheme(content: @Composable () -> Unit) {
         content = content
     )
 }
+
+@Composable
+fun ERDControlTheme(content: @Composable () -> Unit) = A2ZAudioTheme(content)

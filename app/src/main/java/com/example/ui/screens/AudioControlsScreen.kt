@@ -96,6 +96,8 @@ fun AudioControlsScreen(
     presets: List<EqPresetEntity>,
     activeDevice: BluetoothDeviceUiModel?,
     onNoiseModeChange: (NoiseControlMode) -> Unit,
+    onRunAudioCheck: () -> Unit,
+    onRequestMicPermission: () -> Unit,
     onToggleEq: (Boolean) -> Unit,
     onBandChange: (Short, Short) -> Unit,
     onApplyPreset: (EqPresetEntity) -> Unit,
@@ -168,7 +170,7 @@ fun AudioControlsScreen(
         item {
             Column {
                 Text(
-                    text = "Audio",
+                    text = "Audio · ANC / ENC / EQ",
                     style = MaterialTheme.typography.headlineLarge,
                     color = MaterialTheme.colorScheme.onBackground
                 )
@@ -252,10 +254,51 @@ fun AudioControlsScreen(
 
                 Spacer(modifier = Modifier.height(10.dp))
                 Text(
-                    text = eqState.noiseMode.description,
+                    text = eqState.hardwareAncLastResult ?: eqState.noiseMode.description,
                     style = MaterialTheme.typography.bodySmall,
                     color = TextMuted
                 )
+
+                Spacer(modifier = Modifier.height(12.dp))
+                OutlinedButton(
+                    onClick = onRunAudioCheck,
+                    enabled = !eqState.isCheckingAnc,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(48.dp)
+                        .testTag("run_audio_anc_check_btn"),
+                    shape = RoundedCornerShape(12.dp),
+                    border = BorderStroke(1.dp, AccentTeal.copy(alpha = 0.45f))
+                ) {
+                    Text(
+                        text = if (eqState.isCheckingAnc) "Checking Headset Capabilities..." else "Run Audio & ANC Check",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = AccentTeal
+                    )
+                }
+
+                eqState.lastAudioCheck?.let { report ->
+                    Spacer(modifier = Modifier.height(10.dp))
+                    Surface(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(12.dp),
+                        color = MatteSurfaceElevated,
+                        border = BorderStroke(1.dp, MatteDivider)
+                    ) {
+                        Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Text(
+                                text = "Check Result · ${report.deviceName}",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = AccentTeal
+                            )
+                            Text(
+                                text = report.summary,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = TextSecondary
+                            )
+                        }
+                    }
+                }
             }
         }
 
@@ -618,18 +661,22 @@ fun AudioControlsScreen(
                         Icon(Icons.Rounded.Mic, contentDescription = null, tint = TextSecondary, modifier = Modifier.size(20.dp))
                         Spacer(modifier = Modifier.width(10.dp))
                         Column {
-                            Text("Mic Noise Suppression", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurface)
+                            Text("ENC / Call Mic Noise Suppression", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurface)
                             val nsNote = when {
+                                eqState.encSessionActive ->
+                                    "Active: NoiseSuppressor / AEC / AGC + vocal filter"
+                                eqState.micNoiseSuppressionAvailable && !eqState.hasRecordAudioPermission ->
+                                    "Grant Microphone permission for full NS / AEC / AGC"
                                 eqState.micNoiseSuppressionAvailable && eqState.micEchoCancelAvailable ->
                                     "For calls (HFP/SCO) · NS + Echo Canceler ready"
                                 eqState.micNoiseSuppressionAvailable ->
                                     "For calls (HFP/SCO) · Android NoiseSuppressor ready"
-                                else -> "Requests system call noise reduction hint"
+                                else -> "Requests system call noise reduction hint + vocal filter"
                             }
                             Text(
                                 text = nsNote,
                                 style = MaterialTheme.typography.bodySmall,
-                                color = TextSecondary
+                                color = if (eqState.encSessionActive) AccentTeal else TextSecondary
                             )
                         }
                     }
@@ -646,6 +693,15 @@ fun AudioControlsScreen(
                         ),
                         modifier = Modifier.testTag("mic_ns_switch")
                     )
+                }
+                if (!eqState.hasRecordAudioPermission) {
+                    Spacer(modifier = Modifier.height(8.dp))
+                    TextButton(
+                        onClick = onRequestMicPermission,
+                        modifier = Modifier.testTag("grant_mic_enc_btn")
+                    ) {
+                        Text("Allow Microphone for Call ENC", color = AccentTeal, style = MaterialTheme.typography.labelSmall)
+                    }
                 }
             }
         }

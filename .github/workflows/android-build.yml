@@ -91,7 +91,7 @@ jobs:
           VERSION_CODE="${VERSION_CODE:-1}"
           echo "name=${VERSION_NAME}" >> "$GITHUB_OUTPUT"
           echo "code=${VERSION_CODE}" >> "$GITHUB_OUTPUT"
-          echo "Building ERD CONTROL v${VERSION_NAME} (code ${VERSION_CODE})"
+          echo "Building A2Z Audio by Aakif v${VERSION_NAME} (code ${VERSION_CODE})"
 
       - name: Prepare ephemeral CI debug keystore
         run: |
@@ -134,7 +134,7 @@ jobs:
             exit 1
           fi
           mkdir -p dist
-          OUT_APK="dist/ERD-CONTROL-v${{ steps.version.outputs.name }}-debug.apk"
+          OUT_APK="dist/A2Z-Audio-by-Aakif-v${{ steps.version.outputs.name }}-debug-signed.apk"
           cp "$SRC_APK" "$OUT_APK"
           SHA256="$(sha256sum "$OUT_APK" | awk '{print $1}')"
           SIZE="$(du -h "$OUT_APK" | awk '{print $1}')"
@@ -213,7 +213,7 @@ jobs:
             exit 1
           fi
 
-          OUT_APK="dist/ERD-CONTROL-v${{ steps.version.outputs.name }}.apk"
+          OUT_APK="dist/A2Z-Audio-by-Aakif-v${{ steps.version.outputs.name }}-signed.apk"
           cp "$SRC_APK" "$OUT_APK"
 
           chmod +x .github/scripts/verify_apk.sh
@@ -239,7 +239,7 @@ jobs:
       - name: Upload Debug APK artifact
         uses: actions/upload-artifact@v6
         with:
-          name: ERD-CONTROL-v${{ steps.version.outputs.name }}-debug
+          name: A2Z-Audio-by-Aakif-v${{ steps.version.outputs.name }}-debug-signed
           path: |
             ${{ steps.debug_apk.outputs.path }}
             ${{ steps.debug_apk.outputs.path }}.sha256
@@ -250,7 +250,7 @@ jobs:
         if: steps.signing_check.outputs.signed == 'true'
         uses: actions/upload-artifact@v6
         with:
-          name: ERD-CONTROL-v${{ steps.version.outputs.name }}-release-signed
+          name: A2Z-Audio-by-Aakif-v${{ steps.version.outputs.name }}-signed
           path: |
             ${{ steps.release_apk.outputs.path }}
             ${{ steps.release_apk.outputs.path }}.sha256
@@ -261,7 +261,7 @@ jobs:
         if: always()
         run: |
           {
-            echo "## ERD CONTROL — Android CI Build Summary"
+            echo "## A2Z Audio by Aakif — Android CI Build Summary"
             echo ""
             echo "| Field | Value |"
             echo "| :--- | :--- |"

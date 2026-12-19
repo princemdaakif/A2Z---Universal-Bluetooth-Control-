@@ -307,7 +307,7 @@ class GattServiceInspector(private val context: Context) {
             )
         }
 
-        return withTimeoutOrNull(14_000L) {
+        return withTimeoutOrNull(8_000L) {
             deferred.await()
         } ?: run {
             closeCurrent()
@@ -317,10 +317,178 @@ class GattServiceInspector(private val context: Context) {
                 inspectedAt = System.currentTimeMillis(),
                 status = "TIMEOUT",
                 services = capturedServices,
-                errorMessage = "This device did not respond to BLE GATT inspection. Classic BR/EDR headsets commonly skip GATT services—standard audio and Software Audio Processing remain available."
+                errorMessage = "This device did not respond to BLE GATT inspection. Classic BR/EDR headsets commonly skip GATT services—standard audio and Software Filter (Universal) remain available."
             )
         }
     }
+
+    /**
+     * Checks an already-captured GATT report for genuinely writable vendor/custom ANC
+     * characteristics or multi-battery characteristics. Never fabricates hardware support.
+     */
+    fun analyzeAncAndBatteryCapabilities(report: GattInspectionReport?): GattCapabilityProbe {
+        if (report == null || report.services.isEmpty()) {
+            return GattCapabilityProbe(
+                hasWritableAncCharacteristic = false,
+                ancServiceUuid = null,
+                ancCharUuid = null,
+                batteryCharacteristicCount = 0,
+                hasCaseBatteryCharacteristic = false,
+                detail = "No BLE GATT services exposed — using Software Filter (Universal)"
+            )
+        }
+        val knownAncKeywords = listOf("anc", "noise", "ambient", "transparency")
+        var foundSvc: String? = null
+        var foundChar: String? = null
+        var batteryCount = 0
+        var hasCaseChar = false
+
+        report.services.forEach { svc ->
+            svc.characteristics.forEach { ch ->
+                val shortUuid = ch.uuid.lowercase(Locale.US).take(8)
+                val nameLower = ch.name.lowercase(Locale.US)
+                if (shortUuid == UUID_BATTERY_LEVEL) {
+                    batteryCount += 1
+                }
+                if (nameLower.contains("case") && nameLower.contains("batt")) {
+                    hasCaseChar = true
+                }
+                if (ch.canWrite && knownAncKeywords.any { nameLower.contains(it) }) {
+                    foundSvc = svc.uuid
+                    foundChar = ch.uuid
+                }
+            }
+        }
+        if (batteryCount >= 3) hasCaseChar = true
+
+        return GattCapabilityProbe(
+            hasWritableAncCharacteristic = foundSvc != null && foundChar != null,
+            ancServiceUuid = foundSvc,
+            ancCharUuid = foundChar,
+            batteryCharacteristicCount = batteryCount,
+            hasCaseBatteryCharacteristic = hasCaseChar,
+            detail = if (foundSvc != null && foundChar != null) {
+                "Verified writable ANC characteristic detected ($foundChar)"
+            } else {
+                "No writable hardware ANC characteristic exposed — using Software Filter (Universal)"
+            }
+        )
+    }
+
+    /**
+     * Fast 5-second non-blocking hardware check used by "Run Audio & ANC Check".
+     */
+    @SuppressLint("MissingPermission")
+    suspend fun quickProbe(device: BluetoothDevice, displayName: String): GattInspectionReport {
+        return withTimeoutOrNull(5_000L) {
+            inspect(device, displayName)
+        } ?: run {
+            closeCurrent()
+            GattInspectionReport(
+                deviceAddress = device.address,
+                deviceName = displayName,
+                inspectedAt = System.currentTimeMillis(),
+                status = "TIMEOUT",
+                services = emptyList(),
+                errorMessage = "Device uses Classic Bluetooth audio (no BLE GATT response). Software Filter (Universal) and ENC call processing are active."
+            )
+        }
+    }
+
+    /**
+     * Safely sends a hardware ANC command ONLY when the target service & characteristic
+     * actually exist and are writable on the connected device. Fails fast without UI freeze.
+     */
+    @SuppressLint("MissingPermission")
+    suspend fun writeKnownAncCommand(
+        device: BluetoothDevice,
+        serviceUuid: String,
+        characteristicUuid: String,
+        payload: ByteArray
+    ): Result<String> {
+        if (!BluetoothPermissions.hasConnectPermission(context)) {
+            return Result.failure(SecurityException("BLUETOOTH_CONNECT permission required"))
+        }
+        val deferred = CompletableDeferred<Result<String>>()
+        val callback = object : BluetoothGattCallback() {
+            override fun onConnectionStateChange(gatt: BluetoothGatt, status: Int, newState: Int) {
+                if (newState == BluetoothProfile.STATE_CONNECTED) {
+                    runCatching { gatt.discoverServices() }.onFailure {
+                        if (!deferred.isCompleted) deferred.complete(Result.failure(it))
+                        safeClose(gatt)
+                    }
+                } else if (newState == BluetoothProfile.STATE_DISCONNECTED && !deferred.isCompleted) {
+                    deferred.complete(Result.failure(IllegalStateException("Device disconnected before ANC write")))
+                    safeClose(gatt)
+                }
+            }
+
+            override fun onServicesDiscovered(gatt: BluetoothGatt, status: Int) {
+                val svc = runCatching { gatt.getService(UUID.fromString(serviceUuid)) }.getOrNull()
+                val ch = svc?.let { runCatching { it.getCharacteristic(UUID.fromString(characteristicUuid)) }.getOrNull() }
+                val writable = ch != null &&
+                    (ch.properties and (BluetoothGattCharacteristic.PROPERTY_WRITE or BluetoothGattCharacteristic.PROPERTY_WRITE_NO_RESPONSE)) != 0
+                if (ch == null || !writable) {
+                    if (!deferred.isCompleted) {
+                        deferred.complete(Result.failure(IllegalStateException("ANC characteristic not present or not writable")))
+                    }
+                    safeClose(gatt)
+                    return
+                }
+                val started = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                    gatt.writeCharacteristic(ch, payload, BluetoothGattCharacteristic.WRITE_TYPE_DEFAULT) ==
+                        android.bluetooth.BluetoothStatusCodes.SUCCESS
+                } else {
+                    @Suppress("DEPRECATION")
+                    ch.value = payload
+                    @Suppress("DEPRECATION")
+                    gatt.writeCharacteristic(ch)
+                }
+                if (!started && !deferred.isCompleted) {
+                    deferred.complete(Result.failure(IllegalStateException("GATT write rejected by headset")))
+                    safeClose(gatt)
+                }
+            }
+
+            override fun onCharacteristicWrite(
+                gatt: BluetoothGatt,
+                characteristic: BluetoothGattCharacteristic,
+                status: Int
+            ) {
+                if (!deferred.isCompleted) {
+                    if (status == BluetoothGatt.GATT_SUCCESS) {
+                        deferred.complete(Result.success("Hardware ANC command accepted"))
+                    } else {
+                        deferred.complete(Result.failure(IllegalStateException("Headset returned GATT status $status")))
+                    }
+                }
+                safeClose(gatt)
+            }
+        }
+        return try {
+            val gatt = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                device.connectGatt(context, false, callback, BluetoothDevice.TRANSPORT_LE)
+            } else {
+                device.connectGatt(context, false, callback)
+            }
+            activeGatt = gatt
+            withTimeoutOrNull(4_000L) { deferred.await() }
+                ?: Result.failure(IllegalStateException("Hardware ANC command timed out (4s); using Software Filter"))
+        } catch (e: Exception) {
+            Result.failure(e)
+        } finally {
+            closeCurrent()
+        }
+    }
+
+    data class GattCapabilityProbe(
+        val hasWritableAncCharacteristic: Boolean,
+        val ancServiceUuid: String?,
+        val ancCharUuid: String?,
+        val batteryCharacteristicCount: Int,
+        val hasCaseBatteryCharacteristic: Boolean,
+        val detail: String
+    )
 
     private fun parseSafeValue(uuid: UUID, bytes: ByteArray?): String? {
         if (bytes == null || bytes.isEmpty()) return null

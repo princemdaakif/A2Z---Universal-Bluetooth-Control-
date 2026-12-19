@@ -253,7 +253,7 @@ jobs:
             exit 1
           fi
 
-          APK_NAME="ERD-CONTROL-${TAG}-signed.apk"
+          APK_NAME="A2Z-Audio-by-Aakif-${TAG}-signed.apk"
           OUT_APK="release-dist/${APK_NAME}"
           cp "$SRC_APK" "$OUT_APK"
 
@@ -316,13 +316,13 @@ jobs:
             fi
             EXISTING_BODY="$(jq -r '.body // ""' /tmp/release-before.json)"
             if [ -z "$(printf '%s' "$EXISTING_BODY" | tr -d '[:space:]')" ]; then
-              gh release edit "$TAG" --title "ERD CONTROL ${TAG}" || true
+              gh release edit "$TAG" --title "A2Z Audio by Aakif ${TAG}" || true
             else
               echo "Preserving existing manual release notes on '${TAG}'."
             fi
           else
             if ! gh release create "$TAG" "$APK_PATH" "$SHA_PATH" \
-              --title "ERD CONTROL ${TAG}" \
+              --title "A2Z Audio by Aakif ${TAG}" \
               --generate-notes \
               "${PRERELEASE_ARGS[@]}"; then
               echo "::error::Failed to create GitHub Release '${TAG}' and upload APK."
@@ -348,7 +348,7 @@ jobs:
       - name: Upload backup release artifact
         uses: actions/upload-artifact@v6
         with:
-          name: ERD-CONTROL-${{ steps.version.outputs.tag }}-release
+          name: A2Z-Audio-by-Aakif-${{ steps.version.outputs.tag }}-release
           path: |
             ${{ steps.build_apk.outputs.path }}
             ${{ steps.build_apk.outputs.sha_path }}
@@ -397,7 +397,7 @@ jobs:
           DOWNLOAD_URL: ${{ steps.gh_release.outputs.download_url }}
         run: |
           {
-            echo "## ERD CONTROL Signed Release Summary — \`${TAG:-unknown}\`"
+            echo "## A2Z Audio by Aakif Signed Release Summary — \`${TAG:-unknown}\`"
             echo ""
             echo "| Field | Value |"
             echo "| :--- | :--- |"

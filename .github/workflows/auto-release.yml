@@ -259,7 +259,7 @@ jobs:
               ls -la app/build/outputs/apk/release/ 2>/dev/null || true
               exit 1
             fi
-            APK_NAME="ERD-CONTROL-${TAG}-signed.apk"
+            APK_NAME="A2Z-Audio-by-Aakif-${TAG}-signed.apk"
           else
             ./gradlew clean assembleDebug \
               -PappVersionCode="$VER_CODE" \
@@ -272,7 +272,7 @@ jobs:
               ls -la app/build/outputs/apk/debug/ 2>/dev/null || true
               exit 1
             fi
-            APK_NAME="ERD-CONTROL-${TAG}-debug-signed.apk"
+            APK_NAME="A2Z-Audio-by-Aakif-${TAG}-debug-signed.apk"
           fi
 
           OUT_APK="release-dist/${APK_NAME}"
@@ -316,7 +316,7 @@ jobs:
       - name: Upload signed APK as GitHub Actions artifact
         uses: actions/upload-artifact@v6
         with:
-          name: ERD-CONTROL-${{ steps.version.outputs.tag }}-${{ steps.signing_check.outputs.mode == 'release' && 'signed' || 'debug-signed' }}
+          name: A2Z-Audio-by-Aakif-${{ steps.version.outputs.tag }}-${{ steps.signing_check.outputs.mode == 'release' && 'signed' || 'debug-signed' }}
           path: |
             ${{ steps.build_apk.outputs.path }}
             ${{ steps.build_apk.outputs.sha_path }}
@@ -358,9 +358,9 @@ jobs:
           [[ "$TAG" == *-* ]] && PRERELEASE_ARGS+=(--prerelease)
 
           if [ "$MODE" = "release" ]; then
-            TITLE="ERD CONTROL ${TAG}"
+            TITLE="A2Z Audio by Aakif ${TAG}"
           else
-            TITLE="ERD CONTROL ${TAG} (Debug-Signed Test Build)"
+            TITLE="A2Z Audio by Aakif ${TAG} (Debug-Signed Test Build)"
           fi
 
           if gh release view "$TAG" --json id,body >/tmp/rel-before.json 2>/dev/null; then
@@ -373,7 +373,7 @@ jobs:
                 "${PRERELEASE_ARGS[@]}"
             else
               {
-                echo "## ERD CONTROL ${TAG} — Debug-Signed Test Build"
+                echo "## A2Z Audio by Aakif ${TAG} — Debug-Signed Test Build"
                 echo ""
                 echo "> This APK is **properly signed with an Android debug key**, zipaligned, and verified by \`apksigner\` so it installs directly for testing."
                 echo "> For production release signing, configure these GitHub Secrets: \`${MISSING_SECRETS}\`"
@@ -452,7 +452,7 @@ jobs:
           DOWNLOAD_URL: ${{ steps.gh_release.outputs.download_url }}
         run: |
           {
-            echo "## ERD CONTROL APK Build Summary — \`${TAG:-N/A}\`"
+            echo "## A2Z Audio by Aakif APK Build Summary — \`${TAG:-N/A}\`"
             echo ""
             echo "| Field | Value |"
             echo "| :--- | :--- |"
