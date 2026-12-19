@@ -144,6 +144,16 @@ jobs:
           echo "size=${SIZE}" >> "$GITHUB_OUTPUT"
           echo "sha256=${SHA256}" >> "$GITHUB_OUTPUT"
 
+      - name: Validate Debug APK (apksigner, zipalign, aapt)
+        run: |
+          set -euo pipefail
+          chmod +x .github/scripts/verify_apk.sh
+          bash .github/scripts/verify_apk.sh \
+            "${{ steps.debug_apk.outputs.path }}" \
+            "com.aistudio.erdcontrol.kxmpvq" \
+            "${{ steps.version.outputs.code }}" \
+            "${{ steps.version.outputs.name }}"
+
       - name: Check release signing secrets
         id: signing_check
         env:
@@ -163,14 +173,16 @@ jobs:
             echo "missing=" >> "$GITHUB_OUTPUT"
             echo "All 4 release signing secrets are configured."
           else
-            MISSING_CSV="$(IFS=', '; echo "${MISSING[*]}")"
+            MISSING_CSV="${MISSING[*]}"
+            MISSING_CSV="${MISSING_CSV// /, }"
             echo "signed=false" >> "$GITHUB_OUTPUT"
             echo "missing=${MISSING_CSV}" >> "$GITHUB_OUTPUT"
-            echo "::warning::Release signing secrets missing (${MISSING_CSV}). Building an UNSIGNED release APK. Signed release will NOT be claimed."
+            echo "::warning::Release signing secrets missing (${MISSING_CSV}). Skipping signed release APK artifact so an uninstallable unsigned APK is not published."
           fi
 
-      - name: Build Release APK (signed if secrets configured, unsigned otherwise)
+      - name: Build and verify signed Release APK (when secrets configured)
         id: release_apk
+        if: steps.signing_check.outputs.signed == 'true'
         env:
           ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
@@ -179,48 +191,37 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p dist
-          if [ "${{ steps.signing_check.outputs.signed }}" = "true" ]; then
-            KS_FILE="${RUNNER_TEMP}/erd-release.jks"
-            printf '%s' "$ANDROID_KEYSTORE_BASE64" | tr -d '[:space:]' | base64 --decode > "$KS_FILE"
-            if [ ! -s "$KS_FILE" ]; then
-              echo "::error::Decoded release keystore is empty. Verify ANDROID_KEYSTORE_BASE64 secret."
-              exit 1
-            fi
-            KEYSTORE_PATH="$KS_FILE" \
-            STORE_PASSWORD="$ANDROID_KEYSTORE_PASSWORD" \
-            KEY_PASSWORD="$ANDROID_KEY_PASSWORD" \
-            ./gradlew :app:assembleRelease --stacktrace --no-daemon \
-              -Pandroid.injected.signing.store.file="$KS_FILE" \
-              -Pandroid.injected.signing.store.password="$ANDROID_KEYSTORE_PASSWORD" \
-              -Pandroid.injected.signing.key.alias="$ANDROID_KEY_ALIAS" \
-              -Pandroid.injected.signing.key.password="$ANDROID_KEY_PASSWORD"
-
-            SRC_APK="app/build/outputs/apk/release/app-release.apk"
-            if [ ! -s "$SRC_APK" ]; then
-              echo "::error::Expected signed release APK not found at ${SRC_APK}"
-              exit 1
-            fi
-
-            APKSIGNER="$(find "${ANDROID_SDK_ROOT:-$ANDROID_HOME}/build-tools" -name apksigner 2>/dev/null | sort -V | tail -n 1 || true)"
-            if [ -n "$APKSIGNER" ]; then
-              "$APKSIGNER" verify --verbose "$SRC_APK" > /dev/null
-              echo "Signature verification succeeded via apksigner."
-            fi
-
-            OUT_APK="dist/ERD-CONTROL-v${{ steps.version.outputs.name }}-release-signed.apk"
-            cp "$SRC_APK" "$OUT_APK"
-          else
-            ./gradlew :app:assembleRelease --stacktrace --no-daemon \
-              --init-script .github/ci/unsigned-release.init.gradle
-
-            SRC_APK="$(ls app/build/outputs/apk/release/app-release-unsigned.apk app/build/outputs/apk/release/app-release.apk 2>/dev/null | head -n 1 || true)"
-            if [ -z "$SRC_APK" ] || [ ! -s "$SRC_APK" ]; then
-              echo "::error::Expected unsigned release APK not found under app/build/outputs/apk/release/"
-              exit 1
-            fi
-            OUT_APK="dist/ERD-CONTROL-v${{ steps.version.outputs.name }}-release-unsigned.apk"
-            cp "$SRC_APK" "$OUT_APK"
+          KS_FILE="${RUNNER_TEMP}/erd-release.jks"
+          printf '%s' "$ANDROID_KEYSTORE_BASE64" | tr -d '[:space:]' | base64 --decode > "$KS_FILE"
+          if [ ! -s "$KS_FILE" ]; then
+            echo "::error::Decoded release keystore is empty. Verify ANDROID_KEYSTORE_BASE64 secret."
+            exit 1
           fi
+          chmod 600 "$KS_FILE"
+          KEYSTORE_PATH="$KS_FILE" \
+          STORE_PASSWORD="$ANDROID_KEYSTORE_PASSWORD" \
+          KEY_PASSWORD="$ANDROID_KEY_PASSWORD" \
+          ./gradlew :app:assembleRelease --stacktrace --no-daemon \
+            -Pandroid.injected.signing.store.file="$KS_FILE" \
+            -Pandroid.injected.signing.store.password="$ANDROID_KEYSTORE_PASSWORD" \
+            -Pandroid.injected.signing.key.alias="$ANDROID_KEY_ALIAS" \
+            -Pandroid.injected.signing.key.password="$ANDROID_KEY_PASSWORD"
+
+          SRC_APK="app/build/outputs/apk/release/app-release.apk"
+          if [ ! -s "$SRC_APK" ]; then
+            echo "::error::Expected signed release APK not found at ${SRC_APK}"
+            exit 1
+          fi
+
+          OUT_APK="dist/ERD-CONTROL-v${{ steps.version.outputs.name }}.apk"
+          cp "$SRC_APK" "$OUT_APK"
+
+          chmod +x .github/scripts/verify_apk.sh
+          bash .github/scripts/verify_apk.sh \
+            "$OUT_APK" \
+            "com.aistudio.erdcontrol.kxmpvq" \
+            "${{ steps.version.outputs.code }}" \
+            "${{ steps.version.outputs.name }}"
 
           SHA256="$(sha256sum "$OUT_APK" | awk '{print $1}')"
           SIZE="$(du -h "$OUT_APK" | awk '{print $1}')"
@@ -245,10 +246,11 @@ jobs:
           retention-days: 30
           if-no-files-found: error
 
-      - name: Upload Release APK artifact
+      - name: Upload Signed Release APK artifact
+        if: steps.signing_check.outputs.signed == 'true'
         uses: actions/upload-artifact@v6
         with:
-          name: ERD-CONTROL-v${{ steps.version.outputs.name }}-release-${{ steps.signing_check.outputs.signed == 'true' && 'signed' || 'unsigned' }}
+          name: ERD-CONTROL-v${{ steps.version.outputs.name }}-release-signed
           path: |
             ${{ steps.release_apk.outputs.path }}
             ${{ steps.release_apk.outputs.path }}.sha256
@@ -267,13 +269,13 @@ jobs:
             echo "| Commit | \`${{ github.sha }}\` |"
             echo "| Debug APK | \`${{ steps.debug_apk.outputs.name || 'N/A' }}\` (${{ steps.debug_apk.outputs.size || 'N/A' }}) |"
             echo "| Debug SHA-256 | \`${{ steps.debug_apk.outputs.sha256 || 'N/A' }}\` |"
-            echo "| Release APK | \`${{ steps.release_apk.outputs.name || 'N/A' }}\` (${{ steps.release_apk.outputs.size || 'N/A' }}) |"
-            echo "| Release Signing | ${{ steps.signing_check.outputs.signed == 'true' && '**SIGNED (verified)**' || '**UNSIGNED**' }} |"
+            echo "| Release APK | \`${{ steps.release_apk.outputs.name || 'Skipped (secrets missing)' }}\` (${{ steps.release_apk.outputs.size || 'N/A' }}) |"
+            echo "| Release Signing | ${{ steps.signing_check.outputs.signed == 'true' && '**SIGNED (verified)**' || '**NOT CONFIGURED**' }} |"
             echo "| Release SHA-256 | \`${{ steps.release_apk.outputs.sha256 || 'N/A' }}\` |"
             if [ -n "${{ steps.signing_check.outputs.missing }}" ]; then
               echo ""
               echo "> **Missing Signing Secrets:** \`${{ steps.signing_check.outputs.missing }}\`"
-              echo "> Configure these secrets in **Settings -> Secrets and variables -> Actions** to produce signed release APKs."
+              echo "> Run \`bash .github/scripts/generate_release_keystore.sh\` once locally and configure these secrets in **Settings -> Secrets and variables -> Actions** to build signed release APKs."
             fi
           } >> "$GITHUB_STEP_SUMMARY"
 # README metadata updates on push to main are handled solely by .github/workflows/auto-release.yml

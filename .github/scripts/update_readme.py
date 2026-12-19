@@ -68,14 +68,14 @@ def build_download_block(
 ) -> str:
     if not repo:
         return (
-            "- **Latest Release Download:** [Download latest ERD CONTROL release](../../releases/latest) *(scroll to **Assets** for `ERD-CONTROL-vX.Y.Z.apk` or `ERD-CONTROL-vX.Y.Z-unsigned.apk`)*\n"
+            "- **Latest Release Download:** [Download latest signed ERD CONTROL release](../../releases/latest) *(scroll to **Assets** for `ERD-CONTROL-vX.Y.Z.apk`)*\n"
             "- **CI Build Artifacts:** [Open Android CI Build workflow](../../actions/workflows/android-build.yml)\n"
             "\n"
-            "1. Every push to `main` runs `.github/workflows/auto-release.yml`, allocates a unique tag (e.g., `v1.0.1`, `v1.0.2`), creates a published GitHub Release, and uploads the APK directly under **Assets**.\n"
-            "2. Manual semantic version tags (e.g., `v1.0.0`) and published releases remain supported by `.github/workflows/android-release.yml`.\n"
-            "3. Configure all four signing secrets in **Settings → Secrets and variables → Actions** to publish **signed** release APKs; otherwise an explicitly labeled `-unsigned.apk` is attached.\n"
+            "1. Run `bash .github/scripts/generate_release_keystore.sh` **once** locally to create a permanent release signing key and configure all 4 secrets in **Settings → Secrets and variables → Actions**.\n"
+            "2. Every push to `main` runs `.github/workflows/auto-release.yml`, validates the signed APK with `apksigner`, `zipalign`, and `aapt`, and publishes `ERD-CONTROL-vX.Y.Z.apk` under **Releases → Assets**.\n"
+            "3. Release workflows refuse to publish unsigned APKs so Android never fails with *\"App not installed as package appears to be invalid.\"*\n"
             "\n"
-            "_GitHub Actions automatically upgrades these links to full `https://github.com/<owner>/<repo>/releases/...` URLs on every automatic release._"
+            "_GitHub Actions automatically upgrades these links to full `https://github.com/<owner>/<repo>/releases/...` URLs on every verified signed release._"
         )
 
     releases_url = f"https://github.com/{repo}/releases/latest"
