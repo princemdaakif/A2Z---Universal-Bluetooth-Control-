@@ -1,11 +1,12 @@
 # ERD CONTROL
 
 <!-- ERD_BADGES:START -->
-![Platform](https://img.shields.io/badge/Platform-Android%207.0%2B%20(API%2024--37)-00F0FF?style=for-the-badge&logo=android&logoColor=white)
-![Version](https://img.shields.io/badge/Version-v1.0.0-B026FF?style=for-the-badge)
-![License](https://img.shields.io/badge/License-MIT-00FF9C?style=for-the-badge)
-
-> Live GitHub Actions, Latest Release, and APK download badges are populated automatically on the first push to `main` using the actual repository slug.
+[![Android CI Build](https://github.com/princemdaakif/A2Z---Universal-Bluetooth-Control-/actions/workflows/android-build.yml/badge.svg)](https://github.com/princemdaakif/A2Z---Universal-Bluetooth-Control-/actions/workflows/android-build.yml)
+[![Auto Release](https://github.com/princemdaakif/A2Z---Universal-Bluetooth-Control-/actions/workflows/auto-release.yml/badge.svg)](https://github.com/princemdaakif/A2Z---Universal-Bluetooth-Control-/actions/workflows/auto-release.yml)
+[![Latest Release](https://img.shields.io/github/v/release/princemdaakif/A2Z---Universal-Bluetooth-Control-?color=00F0FF&style=for-the-badge&label=Latest%20Release)](https://github.com/princemdaakif/A2Z---Universal-Bluetooth-Control-/releases/latest)
+[![Latest APK Version](https://img.shields.io/badge/APK-v1.0.1-B026FF?style=for-the-badge&logo=android&logoColor=white)](https://github.com/princemdaakif/A2Z---Universal-Bluetooth-Control-/releases/latest)
+[![License](https://img.shields.io/github/license/princemdaakif/A2Z---Universal-Bluetooth-Control-?color=00FF9C&style=for-the-badge)](https://github.com/princemdaakif/A2Z---Universal-Bluetooth-Control-/blob/main/LICENSE)
+![Platform](https://img.shields.io/badge/Android-API%2024--37-00F0FF?style=for-the-badge&logo=android&logoColor=white)
 <!-- ERD_BADGES:END -->
 
 **Universal Bluetooth Audio Control Center** — built natively in Kotlin and Jetpack Compose with an AMOLED cyberpunk HUD, dual Classic/BLE radar discovery, honest battery telemetry, phone-side equalizer DSP, read-only GATT inspection, and zero cloud or API-key dependencies.
@@ -97,14 +98,10 @@ Screenshots can be added to a `docs/screenshots/` directory once captured from a
 ## APK Download Instructions
 
 <!-- ERD_DOWNLOAD:START -->
-- **Latest Release Download:** [Download latest ERD CONTROL release](../../releases/latest) *(scroll to **Assets** for `ERD-CONTROL-vX.Y.Z.apk` or `ERD-CONTROL-vX.Y.Z-unsigned.apk`)*
-- **CI Build Artifacts:** [Open Android CI Build workflow](../../actions/workflows/android-build.yml)
-
-1. Every push to `main` runs `.github/workflows/auto-release.yml`, allocates a unique tag (e.g., `v1.0.1`, `v1.0.2`), creates a published GitHub Release, and uploads the APK directly under **Assets**.
-2. Manual semantic version tags (e.g., `v1.0.0`) and published releases remain supported by `.github/workflows/android-release.yml`.
-3. Configure all four signing secrets in **Settings → Secrets and variables → Actions** to publish **signed** release APKs; otherwise an explicitly labeled `-unsigned.apk` is attached.
-
-_GitHub Actions automatically upgrades these links to full `https://github.com/<owner>/<repo>/releases/...` URLs on every automatic release._
+- **Latest Version:** `v1.0.1`
+- **Latest Release Link:** [https://github.com/princemdaakif/A2Z---Universal-Bluetooth-Control-/releases/latest](https://github.com/princemdaakif/A2Z---Universal-Bluetooth-Control-/releases/latest)
+- **Latest CI Build Artifacts:** [https://github.com/princemdaakif/A2Z---Universal-Bluetooth-Control-/actions/workflows/android-build.yml](https://github.com/princemdaakif/A2Z---Universal-Bluetooth-Control-/actions/workflows/android-build.yml)
+- **Direct APK Download (v1.0.1 — Unsigned Release (signing secrets not configured)):** [ERD-CONTROL-v1.0.1-unsigned.apk](https://github.com/princemdaakif/A2Z---Universal-Bluetooth-Control-/releases/download/v1.0.1/ERD-CONTROL-v1.0.1-unsigned.apk)
 <!-- ERD_DOWNLOAD:END -->
 
 ---
@@ -191,11 +188,11 @@ No broad storage permissions (`READ_MEDIA_IMAGES`, `WRITE_EXTERNAL_STORAGE`) are
 <!-- ERD_BUILD_INFO:START -->
 | Metric | Value |
 | :--- | :--- |
+| Repository | [`princemdaakif/A2Z---Universal-Bluetooth-Control-`](https://github.com/princemdaakif/A2Z---Universal-Bluetooth-Control-) |
 | Base `versionName` | `1.0.0` |
 | Base `versionCode` | `1` |
-| Last Updated | `2026-12-19` |
-| CI Workflow | `.github/workflows/android-build.yml` |
-| Release Workflow | `.github/workflows/android-release.yml` |
+| Last CI Metadata Sync | `2026-12-19` |
+| Actions Dashboard | [https://github.com/princemdaakif/A2Z---Universal-Bluetooth-Control-/actions](https://github.com/princemdaakif/A2Z---Universal-Bluetooth-Control-/actions) |
 <!-- ERD_BUILD_INFO:END -->
 
 ### Required Repository Secrets (for Signed Releases)
@@ -216,7 +213,7 @@ No broad storage permissions (`READ_MEDIA_IMAGES`, `WRITE_EXTERNAL_STORAGE`) are
 <!-- ERD_RELEASE_HISTORY:START -->
 | Version | Date (UTC) | Signing | APK Asset |
 | :--- | :--- | :--- | :--- |
-| _No published GitHub Releases yet_ | — | — | Push a tag like `v1.0.0` or publish a GitHub Release to populate automatically |
+| `v1.0.1` | 2026-12-19 | Unsigned | [ERD-CONTROL-v1.0.1-unsigned.apk](https://github.com/princemdaakif/A2Z---Universal-Bluetooth-Control-/releases/download/v1.0.1/ERD-CONTROL-v1.0.1-unsigned.apk) |
 <!-- ERD_RELEASE_HISTORY:END -->
 
 ---
