@@ -21,8 +21,8 @@ concurrency:
 
 env:
   JAVA_VERSION: "21"
-  COMPILE_SDK: "37"
-  BUILD_TOOLS: "36.1.0"
+  COMPILE_SDK: "37.0"
+  BUILD_TOOLS: "37.0.0"
 
 jobs:
   build:
@@ -42,19 +42,29 @@ jobs:
           distribution: temurin
           java-version: ${{ env.JAVA_VERSION }}
 
+      # Explicitly specify packages to prevent setup-android from requesting the removed legacy 'tools' package.
       - name: Set up Android SDK
         uses: android-actions/setup-android@v4
+        with:
+          packages: "platform-tools"
 
       - name: Install Android SDK components
         run: |
           set -euo pipefail
+          echo "ANDROID_SDK_ROOT=${ANDROID_SDK_ROOT:-unset}"
+          echo "ANDROID_HOME=${ANDROID_HOME:-unset}"
+          # Avoid SIGPIPE exit code 141 when yes closes early after licenses are accepted
+          set +o pipefail
           yes | sdkmanager --licenses > /dev/null || true
-          sdkmanager "platform-tools" "build-tools;${BUILD_TOOLS}"
-          if sdkmanager --list | grep -q "platforms;android-${COMPILE_SDK}"; then
-            sdkmanager "platforms;android-${COMPILE_SDK}"
-          else
-            echo "::warning::platforms;android-${COMPILE_SDK} not listed yet; Gradle will attempt automatic install via Android SDK Manager."
-          fi
+          set -o pipefail
+          sdkmanager --install \
+            "platform-tools" \
+            "build-tools;${BUILD_TOOLS}" \
+            "platforms;android-${COMPILE_SDK}"
+          echo "Installed Android SDK platforms:"
+          ls -la "${ANDROID_SDK_ROOT:-$ANDROID_HOME}/platforms"
+          echo "Installed Android SDK build-tools:"
+          ls -la "${ANDROID_SDK_ROOT:-$ANDROID_HOME}/build-tools"
 
       # Gradle caching is handled exclusively here (avoiding duplicate cache in setup-java).
       - name: Set up Gradle (uses repository wrapper)
@@ -67,8 +77,9 @@ jobs:
         run: |
           set -euo pipefail
           chmod +x gradlew
-          ./gradlew --version
-          ./gradlew :app:tasks --dry-run --no-daemon
+          ./gradlew --version --no-daemon
+          ./gradlew projects --no-daemon
+          ./gradlew tasks --no-daemon
 
       - name: Read version metadata from gradle.properties
         id: version
@@ -116,7 +127,7 @@ jobs:
         id: debug_apk
         run: |
           set -euo pipefail
-          ./gradlew :app:assembleDebug --stacktrace --no-daemon
+          ./gradlew :app:assembleDebug --stacktrace --info --no-daemon
           SRC_APK="app/build/outputs/apk/debug/app-debug.apk"
           if [ ! -s "$SRC_APK" ]; then
             echo "::error::Expected debug APK not found at ${SRC_APK}"

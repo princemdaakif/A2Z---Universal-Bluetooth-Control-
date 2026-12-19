@@ -17,8 +17,8 @@ concurrency:
 
 env:
   JAVA_VERSION: "21"
-  COMPILE_SDK: "37"
-  BUILD_TOOLS: "36.1.0"
+  COMPILE_SDK: "37.0"
+  BUILD_TOOLS: "37.0.0"
 
 jobs:
   release:
@@ -62,7 +62,8 @@ jobs:
         run: |
           set -euo pipefail
           EXPECTED_SIGNED="ERD-CONTROL-${TAG}.apk"
-          if gh release view "$TAG" --json assets --jq '.assets[].name' 2>/dev/null | grep -Fxq "$EXPECTED_SIGNED"; then
+          EXISTING_ASSETS="$(gh release view "$TAG" --json assets --jq '.assets[].name' 2>/dev/null || true)"
+          if printf '%s\n' "$EXISTING_ASSETS" | grep -Fxq "$EXPECTED_SIGNED"; then
             echo "::error::Release asset '${EXPECTED_SIGNED}' already exists on release ${TAG}. Bump the tag version to prevent duplicate builds."
             exit 1
           fi
@@ -76,19 +77,28 @@ jobs:
           distribution: temurin
           java-version: ${{ env.JAVA_VERSION }}
 
+      # Explicitly specify packages to prevent setup-android from requesting the removed legacy 'tools' package.
       - name: Set up Android SDK
         uses: android-actions/setup-android@v4
+        with:
+          packages: "platform-tools"
 
       - name: Install Android SDK components
         run: |
           set -euo pipefail
+          echo "ANDROID_SDK_ROOT=${ANDROID_SDK_ROOT:-unset}"
+          echo "ANDROID_HOME=${ANDROID_HOME:-unset}"
+          set +o pipefail
           yes | sdkmanager --licenses > /dev/null || true
-          sdkmanager "platform-tools" "build-tools;${BUILD_TOOLS}"
-          if sdkmanager --list | grep -q "platforms;android-${COMPILE_SDK}"; then
-            sdkmanager "platforms;android-${COMPILE_SDK}"
-          else
-            echo "::warning::platforms;android-${COMPILE_SDK} not listed yet; Gradle will attempt automatic install via Android SDK Manager."
-          fi
+          set -o pipefail
+          sdkmanager --install \
+            "platform-tools" \
+            "build-tools;${BUILD_TOOLS}" \
+            "platforms;android-${COMPILE_SDK}"
+          echo "Installed Android SDK platforms:"
+          ls -la "${ANDROID_SDK_ROOT:-$ANDROID_HOME}/platforms"
+          echo "Installed Android SDK build-tools:"
+          ls -la "${ANDROID_SDK_ROOT:-$ANDROID_HOME}/build-tools"
 
       # Gradle caching is handled exclusively here (avoiding duplicate cache in setup-java).
       - name: Set up Gradle (uses repository wrapper)
@@ -96,6 +106,13 @@ jobs:
         with:
           cache-provider: basic
           gradle-home-cache-cleanup: true
+
+      - name: Validate Gradle wrapper and configuration
+        run: |
+          set -euo pipefail
+          chmod +x gradlew
+          ./gradlew --version --no-daemon
+          ./gradlew projects --no-daemon
 
       - name: Prepare ephemeral debug keystore for unit tests
         run: |
