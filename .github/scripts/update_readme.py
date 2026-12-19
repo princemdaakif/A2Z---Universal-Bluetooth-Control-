@@ -54,6 +54,7 @@ def build_badges_block(repo: str, version_name: str, release_tag: str | None) ->
     return "\n".join(
         [
             f"[![Android CI Build](https://github.com/{encoded_repo}/actions/workflows/android-build.yml/badge.svg)](https://github.com/{encoded_repo}/actions/workflows/android-build.yml)",
+            f"[![Auto Release](https://github.com/{encoded_repo}/actions/workflows/auto-release.yml/badge.svg)](https://github.com/{encoded_repo}/actions/workflows/auto-release.yml)",
             f"[![Latest Release](https://img.shields.io/github/v/release/{encoded_repo}?color=00F0FF&style=for-the-badge&label=Latest%20Release)](https://github.com/{encoded_repo}/releases/latest)",
             f"[![Latest APK Version](https://img.shields.io/badge/APK-{tag_label}-B026FF?style=for-the-badge&logo=android&logoColor=white)](https://github.com/{encoded_repo}/releases/latest)",
             f"[![License](https://img.shields.io/github/license/{encoded_repo}?color=00FF9C&style=for-the-badge)](https://github.com/{encoded_repo}/blob/main/LICENSE)",
@@ -70,25 +71,25 @@ def build_download_block(
             "- **Latest Release Download:** [Download latest ERD CONTROL release](../../releases/latest) *(scroll to **Assets** for `ERD-CONTROL-vX.Y.Z.apk` or `ERD-CONTROL-vX.Y.Z-unsigned.apk`)*\n"
             "- **CI Build Artifacts:** [Open Android CI Build workflow](../../actions/workflows/android-build.yml)\n"
             "\n"
-            "1. Push a semantic version tag (e.g., `v1.0.0`) or publish a GitHub Release to trigger `.github/workflows/android-release.yml` automatically.\n"
-            "2. To attach an APK to an already-published release that has no asset, open **Actions → Android APK Release → Run workflow**, enter the existing tag (e.g., `v1.0.0`), and run it.\n"
+            "1. Every push to `main` runs `.github/workflows/auto-release.yml`, allocates a unique tag (e.g., `v1.0.1`, `v1.0.2`), creates a published GitHub Release, and uploads the APK directly under **Assets**.\n"
+            "2. Manual semantic version tags (e.g., `v1.0.0`) and published releases remain supported by `.github/workflows/android-release.yml`.\n"
             "3. Configure all four signing secrets in **Settings → Secrets and variables → Actions** to publish **signed** release APKs; otherwise an explicitly labeled `-unsigned.apk` is attached.\n"
             "\n"
-            "_GitHub Actions automatically upgrades these links to full `https://github.com/<owner>/<repo>/releases/...` URLs on push and release._"
+            "_GitHub Actions automatically upgrades these links to full `https://github.com/<owner>/<repo>/releases/...` URLs on every automatic release._"
         )
 
     releases_url = f"https://github.com/{repo}/releases/latest"
     actions_url = f"https://github.com/{repo}/actions/workflows/android-build.yml"
+    latest_version_label = release_tag or f"v{version_name}"
     lines = [
-        f"- **Latest Release Download:** [{releases_url}]({releases_url})",
+        f"- **Latest Version:** `{latest_version_label}`",
+        f"- **Latest Release Link:** [{releases_url}]({releases_url})",
         f"- **Latest CI Build Artifacts:** [{actions_url}]({actions_url})",
     ]
     if release_tag and apk_name:
         asset_url = f"https://github.com/{repo}/releases/download/{release_tag}/{apk_name}"
         sign_badge = "Signed Release" if signed else "Unsigned Release (signing secrets not configured)"
         lines.append(f"- **Direct APK Download ({release_tag} — {sign_badge}):** [{apk_name}]({asset_url})")
-    else:
-        lines.append(f"- **Configured Base Version:** `v{version_name}`")
     return "\n".join(lines)
 
 

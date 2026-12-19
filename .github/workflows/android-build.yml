@@ -276,37 +276,6 @@ jobs:
               echo "> Configure these secrets in **Settings -> Secrets and variables -> Actions** to produce signed release APKs."
             fi
           } >> "$GITHUB_STEP_SUMMARY"
+# README metadata updates on push to main are handled solely by .github/workflows/auto-release.yml
+# to prevent concurrent git push conflicts and keep latest-release links synchronized.
 
-  update-readme:
-    name: Auto-Update README Metadata
-    needs: build
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-    runs-on: ubuntu-latest
-    permissions:
-      contents: write
-    steps:
-      - name: Checkout main branch
-        uses: actions/checkout@v5
-        with:
-          ref: main
-          fetch-depth: 1
-
-      - name: Refresh README badges and build info
-        env:
-          GITHUB_REPOSITORY: ${{ github.repository }}
-        run: |
-          set -euo pipefail
-          python3 .github/scripts/update_readme.py
-
-      - name: Commit updated README if changed
-        run: |
-          set -euo pipefail
-          if git diff --quiet README.md; then
-            echo "No README changes to commit."
-            exit 0
-          fi
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add README.md
-          git commit -m "docs: auto-update README badges & build metadata [skip ci]"
-          git push origin main || echo "::warning::Could not push README update (branch protection may be enabled)."
