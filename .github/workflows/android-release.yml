@@ -1,0 +1,329 @@
+name: Android APK Release
+
+on:
+  release:
+    types:
+      - published
+  push:
+    tags:
+      - "v*.*.*"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: android-release-${{ github.event.release.tag_name || github.ref_name }}
+  cancel-in-progress: false
+
+env:
+  JAVA_VERSION: "21"
+  COMPILE_SDK: "37"
+  BUILD_TOOLS: "36.1.0"
+
+jobs:
+  release:
+    name: Build & Publish Release APK
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+
+    steps:
+      - name: Checkout source with full history
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Resolve and validate release version tag
+        id: version
+        run: |
+          set -euo pipefail
+          RAW_TAG="${{ github.event.release.tag_name || github.ref_name }}"
+          if [[ ! "$RAW_TAG" =~ ^v([0-9]+)\.([0-9]+)\.([0-9]+)(-([0-9A-Za-z.-]+))?$ ]]; then
+            echo "::error::Invalid semantic release tag '${RAW_TAG}'. Expected format: vMAJOR.MINOR.PATCH (e.g. v1.0.0, v1.5.0)."
+            exit 1
+          fi
+          MAJOR="${BASH_REMATCH[1]}"
+          MINOR="${BASH_REMATCH[2]}"
+          PATCH="${BASH_REMATCH[3]}"
+          VERSION_NAME="${RAW_TAG#v}"
+          VERSION_CODE=$(( MAJOR * 10000 + MINOR * 100 + PATCH ))
+          if [ "$VERSION_CODE" -le 0 ] || [ "$VERSION_CODE" -gt 2100000000 ]; then
+            echo "::error::Computed versionCode (${VERSION_CODE}) is out of valid Android range (1..2100000000)."
+            exit 1
+          fi
+          echo "tag=${RAW_TAG}" >> "$GITHUB_OUTPUT"
+          echo "name=${VERSION_NAME}" >> "$GITHUB_OUTPUT"
+          echo "code=${VERSION_CODE}" >> "$GITHUB_OUTPUT"
+          echo "Validated release tag ${RAW_TAG} -> versionName=${VERSION_NAME}, versionCode=${VERSION_CODE}"
+
+      - name: Guard against duplicate release APK asset
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.version.outputs.tag }}
+        run: |
+          set -euo pipefail
+          EXPECTED_SIGNED="ERD-CONTROL-${TAG}.apk"
+          if gh release view "$TAG" --json assets --jq '.assets[].name' 2>/dev/null | grep -Fxq "$EXPECTED_SIGNED"; then
+            echo "::error::Release asset '${EXPECTED_SIGNED}' already exists on release ${TAG}. Bump the tag version to prevent duplicate builds."
+            exit 1
+          fi
+          echo "No duplicate asset found for ${TAG}."
+
+      - name: Set up JDK ${{ env.JAVA_VERSION }}
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: ${{ env.JAVA_VERSION }}
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install Android SDK components
+        run: |
+          set -euo pipefail
+          yes | sdkmanager --licenses > /dev/null || true
+          sdkmanager "platform-tools" "build-tools;${BUILD_TOOLS}" || true
+          if sdkmanager --list | grep -q "platforms;android-${COMPILE_SDK}"; then
+            sdkmanager "platforms;android-${COMPILE_SDK}"
+          else
+            echo "::warning::platforms;android-${COMPILE_SDK} not immediately listed; Gradle will attempt automatic install via Android SDK Manager."
+          fi
+
+      - name: Set up Gradle (uses repository wrapper)
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-home-cache-cleanup: true
+
+      - name: Prepare ephemeral debug keystore for unit tests
+        run: |
+          set -euo pipefail
+          chmod +x gradlew
+          if [ ! -f debug.keystore ]; then
+            keytool -genkeypair -v \
+              -keystore debug.keystore \
+              -storepass android \
+              -alias androiddebugkey \
+              -keypass android \
+              -keyalg RSA \
+              -keysize 2048 \
+              -validity 10000 \
+              -dname "CN=Android Debug,O=Android,C=US"
+          fi
+
+      - name: Run unit & Robolectric tests
+        run: |
+          set -euo pipefail
+          ./gradlew :app:testDebugUnitTest \
+            -PappVersionCode="${{ steps.version.outputs.code }}" \
+            -PappVersionName="${{ steps.version.outputs.name }}" \
+            --stacktrace --no-daemon
+
+      - name: Check release signing secrets
+        id: signing_check
+        env:
+          HAS_KS: ${{ secrets.ANDROID_KEYSTORE_BASE64 != '' }}
+          HAS_KS_PW: ${{ secrets.ANDROID_KEYSTORE_PASSWORD != '' }}
+          HAS_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS != '' }}
+          HAS_KEY_PW: ${{ secrets.ANDROID_KEY_PASSWORD != '' }}
+        run: |
+          set -euo pipefail
+          MISSING=()
+          [ "$HAS_KS" = "true" ] || MISSING+=("ANDROID_KEYSTORE_BASE64")
+          [ "$HAS_KS_PW" = "true" ] || MISSING+=("ANDROID_KEYSTORE_PASSWORD")
+          [ "$HAS_ALIAS" = "true" ] || MISSING+=("ANDROID_KEY_ALIAS")
+          [ "$HAS_KEY_PW" = "true" ] || MISSING+=("ANDROID_KEY_PASSWORD")
+          if [ ${#MISSING[@]} -eq 0 ]; then
+            echo "signed=true" >> "$GITHUB_OUTPUT"
+            echo "missing=" >> "$GITHUB_OUTPUT"
+          else
+            MISSING_CSV="$(IFS=', '; echo "${MISSING[*]}")"
+            echo "signed=false" >> "$GITHUB_OUTPUT"
+            echo "missing=${MISSING_CSV}" >> "$GITHUB_OUTPUT"
+            echo "::warning::Release signing secrets missing (${MISSING_CSV}). Building an UNSIGNED release APK and flagging release notes explicitly."
+          fi
+
+      - name: Build release APK
+        id: build_apk
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          TAG="${{ steps.version.outputs.tag }}"
+          VER_NAME="${{ steps.version.outputs.name }}"
+          VER_CODE="${{ steps.version.outputs.code }}"
+          mkdir -p release-dist
+
+          if [ "${{ steps.signing_check.outputs.signed }}" = "true" ]; then
+            KS_FILE="${RUNNER_TEMP}/erd-release.jks"
+            printf '%s' "$ANDROID_KEYSTORE_BASE64" | tr -d '[:space:]' | base64 --decode > "$KS_FILE"
+            if [ ! -s "$KS_FILE" ]; then
+              echo "::error::Decoded release keystore is empty. Verify ANDROID_KEYSTORE_BASE64 secret."
+              exit 1
+            fi
+            KEYSTORE_PATH="$KS_FILE" \
+            STORE_PASSWORD="$ANDROID_KEYSTORE_PASSWORD" \
+            KEY_PASSWORD="$ANDROID_KEY_PASSWORD" \
+            ./gradlew :app:assembleRelease \
+              -PappVersionCode="$VER_CODE" \
+              -PappVersionName="$VER_NAME" \
+              -Pandroid.injected.signing.store.file="$KS_FILE" \
+              -Pandroid.injected.signing.store.password="$ANDROID_KEYSTORE_PASSWORD" \
+              -Pandroid.injected.signing.key.alias="$ANDROID_KEY_ALIAS" \
+              -Pandroid.injected.signing.key.password="$ANDROID_KEY_PASSWORD" \
+              --stacktrace --no-daemon
+
+            SRC_APK="app/build/outputs/apk/release/app-release.apk"
+            if [ ! -s "$SRC_APK" ]; then
+              echo "::error::Expected signed release APK not found at ${SRC_APK}"
+              exit 1
+            fi
+
+            APKSIGNER="$(find "${ANDROID_SDK_ROOT:-$ANDROID_HOME}/build-tools" -name apksigner 2>/dev/null | sort -V | tail -n 1 || true)"
+            if [ -n "$APKSIGNER" ]; then
+              "$APKSIGNER" verify --verbose "$SRC_APK" > /dev/null
+              echo "Verified APK signature with apksigner."
+            fi
+
+            APK_NAME="ERD-CONTROL-${TAG}.apk"
+            OUT_APK="release-dist/${APK_NAME}"
+            cp "$SRC_APK" "$OUT_APK"
+          else
+            ./gradlew :app:assembleRelease \
+              -PappVersionCode="$VER_CODE" \
+              -PappVersionName="$VER_NAME" \
+              --init-script .github/ci/unsigned-release.init.gradle \
+              --stacktrace --no-daemon
+
+            SRC_APK="$(ls app/build/outputs/apk/release/app-release-unsigned.apk app/build/outputs/apk/release/app-release.apk 2>/dev/null | head -n 1 || true)"
+            if [ -z "$SRC_APK" ] || [ ! -s "$SRC_APK" ]; then
+              echo "::error::Expected unsigned release APK not found."
+              exit 1
+            fi
+            APK_NAME="ERD-CONTROL-${TAG}-unsigned.apk"
+            OUT_APK="release-dist/${APK_NAME}"
+            cp "$SRC_APK" "$OUT_APK"
+          fi
+
+          if [ ! -s "$OUT_APK" ]; then
+            echo "::error::Renamed APK missing or empty: ${OUT_APK}"
+            exit 1
+          fi
+
+          SHA256="$(sha256sum "$OUT_APK" | awk '{print $1}')"
+          SIZE="$(du -h "$OUT_APK" | awk '{print $1}')"
+          echo "${SHA256}  ${APK_NAME}" > "${OUT_APK}.sha256"
+          echo "path=${OUT_APK}" >> "$GITHUB_OUTPUT"
+          echo "name=${APK_NAME}" >> "$GITHUB_OUTPUT"
+          echo "size=${SIZE}" >> "$GITHUB_OUTPUT"
+          echo "sha256=${SHA256}" >> "$GITHUB_OUTPUT"
+
+      - name: Securely delete ephemeral keystores
+        if: always()
+        run: |
+          rm -f "${RUNNER_TEMP}/erd-release.jks" debug.keystore
+
+      - name: Generate release notes from commits since previous tag
+        id: notes
+        run: |
+          set -euo pipefail
+          TAG="${{ steps.version.outputs.tag }}"
+          PREV_TAG="$(git tag --sort=-v:refname | grep -v "^${TAG}$" | head -n 1 || true)"
+          {
+            echo "## ERD CONTROL ${TAG}"
+            echo ""
+            if [ "${{ steps.signing_check.outputs.signed }}" = "true" ]; then
+              echo "**Signing Status:** Signed & verified release APK"
+            else
+              echo "> **WARNING — UNSIGNED RELEASE APK**"
+              echo "> Missing GitHub Actions signing secrets: \`${{ steps.signing_check.outputs.missing }}\`"
+              echo "> Android will require signing before normal end-user installation. Configure repository secrets to publish signed releases."
+            fi
+            echo ""
+            echo "### Download & Verification"
+            echo ""
+            echo "| File | Size | SHA-256 |"
+            echo "| :--- | :--- | :--- |"
+            echo "| \`${{ steps.build_apk.outputs.name }}\` | ${{ steps.build_apk.outputs.size }} | \`${{ steps.build_apk.outputs.sha256 }}\` |"
+            echo ""
+            echo "- \`versionName\`: \`${{ steps.version.outputs.name }}\`"
+            echo "- \`versionCode\`: \`${{ steps.version.outputs.code }}\`"
+            echo "- Commit: \`${{ github.sha }}\`"
+            echo ""
+            echo "### Changes"
+            echo ""
+            if [ -n "$PREV_TAG" ]; then
+              echo "_Changes since \`${PREV_TAG}\`:_"
+              echo ""
+              git log "${PREV_TAG}..HEAD" --no-merges --pretty=format:"- %s (%h)" || true
+              echo ""
+              echo ""
+              echo "**Full Changelog:** https://github.com/${{ github.repository }}/compare/${PREV_TAG}...${TAG}"
+            else
+              git log -n 30 --no-merges --pretty=format:"- %s (%h)" || true
+              echo ""
+            fi
+          } > ci-release-notes.md
+
+      - name: Attach APK and checksum to GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.version.outputs.tag }}
+          name: ERD CONTROL ${{ steps.version.outputs.tag }}
+          body_path: ci-release-notes.md
+          draft: false
+          prerelease: ${{ contains(steps.version.outputs.tag, '-') }}
+          files: |
+            ${{ steps.build_apk.outputs.path }}
+            ${{ steps.build_apk.outputs.path }}.sha256
+          fail_on_unmatched_files: true
+
+      - name: Upload backup release artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ERD-CONTROL-${{ steps.version.outputs.tag }}-release
+          path: |
+            ${{ steps.build_apk.outputs.path }}
+            ${{ steps.build_apk.outputs.path }}.sha256
+          retention-days: 90
+          if-no-files-found: error
+
+      - name: Update README.md badges and release history on main
+        continue-on-error: true
+        env:
+          GITHUB_REPOSITORY: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          git fetch origin main
+          git checkout -B main origin/main
+          python3 .github/scripts/update_readme.py \
+            --release-tag "${{ steps.version.outputs.tag }}" \
+            --apk-name "${{ steps.build_apk.outputs.name }}" \
+            --signed "${{ steps.signing_check.outputs.signed }}"
+          if git diff --quiet README.md; then
+            echo "README.md already reflects ${GITHUB_REF_NAME}."
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add README.md
+          git commit -m "docs: record release ${{ steps.version.outputs.tag }} in README [skip ci]"
+          git push origin main
+
+      - name: Publish release summary
+        if: always()
+        run: |
+          {
+            echo "## ERD CONTROL Release Summary — \`${{ steps.version.outputs.tag }}\`"
+            echo ""
+            echo "- **APK Asset:** \`${{ steps.build_apk.outputs.name || 'N/A' }}\`"
+            echo "- **Size:** ${{ steps.build_apk.outputs.size || 'N/A' }}"
+            echo "- **Signing:** ${{ steps.signing_check.outputs.signed == 'true' && '**SIGNED (verified)**' || '**UNSIGNED**' }}"
+            echo "- **SHA-256:** \`${{ steps.build_apk.outputs.sha256 || 'N/A' }}\`"
+            echo "- **Release Page:** https://github.com/${{ github.repository }}/releases/tag/${{ steps.version.outputs.tag }}"
+            if [ -n "${{ steps.signing_check.outputs.missing }}" ]; then
+              echo ""
+              echo "> **Missing Secrets:** \`${{ steps.signing_check.outputs.missing }}\`"
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"

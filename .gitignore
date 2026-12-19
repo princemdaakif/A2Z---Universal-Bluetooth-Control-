@@ -15,5 +15,22 @@
 .cxx
 local.properties
 .env
-debug.keystore
 .android-preview/
+
+# Keystores & signing secrets (NEVER commit)
+debug.keystore
+*.keystore
+*.jks
+*.p12
+*.pfx
+keystore.properties
+signing.properties
+
+# Local build & release artifacts
+*.apk
+*.aab
+*.ap_
+*.dex
+*.sha256
+ERD-CONTROL-*.apk
+ci-release-notes.md

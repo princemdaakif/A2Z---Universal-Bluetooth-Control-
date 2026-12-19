@@ -1,0 +1,16 @@
+// Applied ONLY in CI when release signing secrets are not configured,
+// allowing an explicitly labeled unsigned release APK build without modifying
+// app/build.gradle.kts or committing any signing credentials.
+gradle.allprojects { proj ->
+    proj.plugins.withId("com.android.application") {
+        def androidComponents = proj.extensions.findByName("androidComponents")
+        if (androidComponents != null) {
+            androidComponents.finalizeDsl { ext ->
+                def releaseType = ext.buildTypes.findByName("release")
+                if (releaseType != null) {
+                    releaseType.signingConfig = null
+                }
+            }
+        }
+    }
+}
